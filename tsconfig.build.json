@@ -11,6 +11,8 @@
     "types": ["node"]
   },
   "include": [
+    "src/index.ts",
+    "src/ports.ts",
     "src/core/**/*.ts",
     "src/contracts/**/*.ts",
     "src/research/**/*.ts",

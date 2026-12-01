@@ -33,8 +33,12 @@ import { SurveyError } from "../server/errors.js";
 import { asDefinition, toPublicDefinition } from "../server/service.js";
 import type { PretestRecord, PretestStoragePort } from "../server/pretest.js";
 
-export function standaloneDdlSql(): Promise<string> {
-  return readFile(new URL("./ddl.sql", import.meta.url), "utf8");
+export async function standaloneDdlSql(): Promise<string> {
+  try {
+    return await readFile(new URL("./ddl.sql", import.meta.url), "utf8");
+  } catch {
+    return readFile(new URL("../../src/adapters/ddl.sql", import.meta.url), "utf8");
+  }
 }
 
 export async function runSurveyDdl(sql: postgres.Sql): Promise<void> {
