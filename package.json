@@ -7,7 +7,11 @@
   "license": "AGPL-3.0-or-later",
   "packageManager": "pnpm@10.20.0",
   "exports": {
-    ".": "./src/index.ts",
+    ".": {
+      "mango-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./core": {
       "mango-source": "./src/core/index.ts",
       "types": "./dist/core/index.d.ts",
@@ -18,13 +22,21 @@
       "types": "./dist/contracts/index.d.ts",
       "default": "./dist/contracts/index.js"
     },
-    "./server": "./src/server/index.ts",
+    "./server": {
+      "mango-source": "./src/server/index.ts",
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
     "./research": {
       "mango-source": "./src/research/index.ts",
       "types": "./dist/research/index.d.ts",
       "default": "./dist/research/index.js"
     },
-    "./ai": "./src/ai/index.ts",
+    "./ai": {
+      "mango-source": "./src/ai/index.ts",
+      "types": "./dist/ai/index.d.ts",
+      "default": "./dist/ai/index.js"
+    },
     "./vue": "./src/vue/index.ts",
     "./mount": "./src/vue/mount.ts",
     "./dsh": {
@@ -32,8 +44,16 @@
       "types": "./dist/dsh/index.d.ts",
       "default": "./dist/dsh/index.js"
     },
-    "./adapters": "./src/adapters/index.ts",
-    "./ports": "./src/ports.ts"
+    "./adapters": {
+      "mango-source": "./src/adapters/index.ts",
+      "types": "./dist/adapters/index.d.ts",
+      "default": "./dist/adapters/index.js"
+    },
+    "./ports": {
+      "mango-source": "./src/ports.ts",
+      "types": "./dist/ports.d.ts",
+      "default": "./dist/ports.js"
+    }
   },
   "scripts": {
     "build": "tsc6 -p tsconfig.build.json",
