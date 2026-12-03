@@ -359,23 +359,25 @@ const activeDataset = computed(
             class="run-history"
             :aria-label="t('surveys.research.runsTitle')"
           >
-            <Button
+            <button
               v-for="run in runs"
               :key="run.id"
-              :severity="run.id === selectedRunId ? 'primary' : 'secondary'"
-              :outlined="run.id !== selectedRunId"
+              type="button"
+              class="run-chip"
+              :class="{ 'is-active': run.id === selectedRunId }"
               :aria-pressed="run.id === selectedRunId"
               @click="selectRun(run.id)"
             >
-              <span class="run-tab"
-                ><span>{{
+              <span class="run-chip__title">
+                <span class="run-chip__dot" aria-hidden="true" />
+                <span>{{
                   t(`surveys.research.recipe.${run.recipe.type}`)
-                }}</span
-                ><time :datetime="run.createdAt">{{
-                  runOptionLabel(run)
-                }}</time></span
-              >
-            </Button>
+                }}</span>
+              </span>
+              <time class="run-chip__time" :datetime="run.createdAt">{{
+                runOptionLabel(run)
+              }}</time>
+            </button>
           </nav>
           <p v-if="resultDataset" class="result-dataset tw:text-muted">
             {{ resultDataset.name }} ·
@@ -862,22 +864,76 @@ const activeDataset = computed(
 }
 .run-history {
   display: flex;
+  align-items: stretch;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding: 2px 2px 6px;
 }
-.run-history :deep(.mw-btn) {
+.run-chip {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 14px;
+  border: 1px solid var(--border-subtle, var(--color-border-subtle));
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised, var(--color-bg-card, transparent));
+  color: var(--text-primary);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
-.run-tab {
-  display: grid;
-  gap: 3px;
+.run-chip:hover {
+  border-color: var(--border-strong, var(--color-border-strong));
+  background: var(--fill-subtle, var(--color-bg-soft));
 }
-.run-tab time {
+.run-chip:focus-visible {
+  outline: var(--focus-width, 2px) solid var(--focus-color, var(--accent));
+  outline-offset: var(--focus-offset, 2px);
+}
+.run-chip.is-active {
+  border-color: var(--accent-border, var(--color-brand-600));
+  background: var(--accent-subtle, var(--color-bg-soft));
+}
+.run-chip__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.run-chip.is-active .run-chip__title {
+  color: var(--text-accent, var(--color-brand-600));
+}
+.run-chip__dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--border-strong, var(--color-border-strong));
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.run-chip.is-active .run-chip__dot {
+  background: var(--accent, var(--color-brand-600));
+}
+.run-chip__time {
+  padding-left: 13px;
   font-size: 12px;
   font-weight: 400;
-  opacity: 0.8;
+  line-height: 1.3;
+  color: var(--text-tertiary, var(--color-text-secondary));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.run-chip.is-active .run-chip__time {
+  color: var(--text-secondary, var(--color-text-secondary));
 }
 .result-dataset {
   margin: 0;
