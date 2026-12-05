@@ -16,6 +16,9 @@ export interface SurveysResearchContext {
   canWrite: boolean;
   /** 答卷列表里标记的样本排除，研究配方原样承接。 */
   exclusions: SurveySampleExclusion[];
+  /** 当前选中的 AI 模拟填写批次 id（空/null = 真实回收答卷）。 */
+  syntheticBatchId?: string | null;
+  syntheticBatchName?: string | null;
 }
 
 /** 宿主研究面板接收 context；select-revision 回传版本定位，

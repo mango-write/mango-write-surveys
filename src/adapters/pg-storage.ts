@@ -32,6 +32,12 @@ import { canonicalContentJson } from "../core/index.js";
 import { SurveyError } from "../server/errors.js";
 import { asDefinition, toPublicDefinition } from "../server/service.js";
 import type { PretestRecord, PretestStoragePort } from "../server/pretest.js";
+import type {
+  AiFillBatchRecord,
+  AiFillResponseRecord,
+  AiFillStoragePort,
+} from "../server/ai-fill.js";
+import type { AiFillBatchStatus } from "../contracts/index.js";
 
 export async function standaloneDdlSql(): Promise<string> {
   try {
@@ -661,6 +667,151 @@ export function createPgStorage(databaseUrl: string): StandaloneSurveysStorage {
         ON CONFLICT (survey_id, input_hash) DO NOTHING RETURNING id`;
       if (inserted[0]) return record;
       return (await this.findResearchRunByInput(record.surveyId, record.inputHash))!;
+    },
+    close: () => sql.end({ timeout: 5 }),
+  };
+}
+
+interface SyntheticBatchRow {
+  id: string;
+  user_id: string;
+  team_id: string | null;
+  survey_id: string;
+  revision_id: string;
+  name: string;
+  status: string;
+  target_count: number;
+  completed_count: number;
+  failed_count: number;
+  config_json: unknown;
+  error_message: string | null;
+  research_dataset_id: string | null;
+  created_at: Date;
+  updated_at: Date;
+  completed_at: Date | null;
+}
+
+interface SyntheticResponseRow {
+  id: string;
+  user_id: string;
+  team_id: string | null;
+  batch_id: string;
+  survey_id: string;
+  revision_id: string;
+  seq: number;
+  persona_json: unknown;
+  answers_json: unknown;
+  created_at: Date;
+}
+
+function toSyntheticBatch(row: SyntheticBatchRow): AiFillBatchRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    teamId: row.team_id,
+    surveyId: row.survey_id,
+    revisionId: row.revision_id,
+    name: row.name,
+    status: row.status as AiFillBatchStatus,
+    targetCount: row.target_count,
+    completedCount: row.completed_count,
+    failedCount: row.failed_count,
+    configJson: row.config_json,
+    errorMessage: row.error_message,
+    researchDatasetId: row.research_dataset_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    completedAt: row.completed_at,
+  };
+}
+
+function toSyntheticResponse(row: SyntheticResponseRow): AiFillResponseRecord {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    teamId: row.team_id,
+    batchId: row.batch_id,
+    surveyId: row.survey_id,
+    revisionId: row.revision_id,
+    seq: row.seq,
+    personaJson: row.persona_json,
+    answersJson: row.answers_json,
+    createdAt: row.created_at,
+  };
+}
+
+export function createPgAiFillStorage(databaseUrl: string): AiFillStoragePort & { close(): Promise<void> } {
+  const sql = postgres(databaseUrl);
+  return {
+    async createBatch(input) {
+      const [row] = await sql<SyntheticBatchRow[]>`
+        INSERT INTO survey_synthetic_batches
+          (user_id, team_id, survey_id, revision_id, name, status, target_count, config_json)
+        VALUES
+          (${input.userId}, ${input.teamId}, ${input.surveyId}, ${input.revisionId},
+           ${input.name}, 'running', ${input.targetCount}, ${sql.json(input.config as postgres.JSONValue)})
+        RETURNING *`;
+      return toSyntheticBatch(row!);
+    },
+    async findBatch(surveyId, batchId) {
+      const rows = await sql<SyntheticBatchRow[]>`
+        SELECT * FROM survey_synthetic_batches WHERE survey_id = ${surveyId} AND id = ${batchId}`;
+      return rows[0] ? toSyntheticBatch(rows[0]) : null;
+    },
+    async listBatches(surveyId, revisionId) {
+      const rows = revisionId
+        ? await sql<SyntheticBatchRow[]>`
+            SELECT * FROM survey_synthetic_batches
+            WHERE survey_id = ${surveyId} AND revision_id = ${revisionId}
+            ORDER BY created_at DESC`
+        : await sql<SyntheticBatchRow[]>`
+            SELECT * FROM survey_synthetic_batches
+            WHERE survey_id = ${surveyId}
+            ORDER BY created_at DESC`;
+      return rows.map(toSyntheticBatch);
+    },
+    async updateBatch(batchId, patch) {
+      const rows = await sql<SyntheticBatchRow[]>`
+        UPDATE survey_synthetic_batches
+        SET
+          status = COALESCE(${patch.status ?? null}, status),
+          completed_count = COALESCE(${patch.completedCount ?? null}, completed_count),
+          failed_count = COALESCE(${patch.failedCount ?? null}, failed_count),
+          config_json = COALESCE(${patch.config ? sql.json(patch.config as postgres.JSONValue) : null}, config_json),
+          error_message = ${patch.errorMessage === undefined ? sql`error_message` : patch.errorMessage},
+          research_dataset_id = ${patch.researchDatasetId === undefined ? sql`research_dataset_id` : patch.researchDatasetId},
+          completed_at = ${patch.completedAt === undefined ? sql`completed_at` : patch.completedAt},
+          updated_at = now()
+        WHERE id = ${batchId}
+        RETURNING *`;
+      return rows[0] ? toSyntheticBatch(rows[0]) : null;
+    },
+    async deleteBatch(surveyId, batchId) {
+      return sql.begin(async (tx) => {
+        await tx`DELETE FROM survey_synthetic_responses WHERE survey_id = ${surveyId} AND batch_id = ${batchId}`;
+        const deleted = await tx<{ id: string }[]>`
+          DELETE FROM survey_synthetic_batches WHERE survey_id = ${surveyId} AND id = ${batchId} RETURNING id`;
+        return deleted.length > 0;
+      });
+    },
+    async insertResponse(input) {
+      const [row] = await sql<SyntheticResponseRow[]>`
+        INSERT INTO survey_synthetic_responses
+          (user_id, team_id, batch_id, survey_id, revision_id, seq, persona_json, answers_json)
+        VALUES
+          (${input.userId}, ${input.teamId}, ${input.batchId}, ${input.surveyId}, ${input.revisionId},
+           ${input.seq}, ${sql.json(input.persona as postgres.JSONValue)}, ${sql.json(input.answers as postgres.JSONValue)})
+        ON CONFLICT (batch_id, seq) DO UPDATE
+        SET persona_json = EXCLUDED.persona_json, answers_json = EXCLUDED.answers_json
+        RETURNING *`;
+      return toSyntheticResponse(row!);
+    },
+    async listResponses(surveyId, batchId) {
+      const rows = await sql<SyntheticResponseRow[]>`
+        SELECT * FROM survey_synthetic_responses
+        WHERE survey_id = ${surveyId} AND batch_id = ${batchId}
+        ORDER BY seq ASC`;
+      return rows.map(toSyntheticResponse);
     },
     close: () => sql.end({ timeout: 5 }),
   };

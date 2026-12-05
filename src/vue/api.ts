@@ -2,6 +2,8 @@
 // 错误面统一为 SurveysApiError；公开作答面同源反代，凭证策略由宿主 transport
 // 按 /api/survey-public 前缀自理（主站：omit + no-store）。
 import type {
+  AiFillBatchSummary,
+  CreateAiFillBatchInput,
   CreateResearchRunInput,
   PublicSurvey,
   ResearchDatasetDetail,
@@ -131,6 +133,46 @@ export function createSurveysApi(host: SurveysWebHost) {
     ): Promise<void> {
       if (!host.transport.download) throw new SurveysApiError(0, "download_unsupported", null);
       await host.transport.download(this.exportUrl(surveyId, revisionId), filename);
+    },
+    aiFill: {
+      listBatches: (surveyId: string, revisionId?: string | null) =>
+        call<{ items: AiFillBatchSummary[] }>(
+          host,
+          `/api/surveys/${surveyId}/ai-fill/batches${revisionId ? `?revisionId=${revisionId}` : ""}`,
+        ),
+      createBatch: (surveyId: string, input: CreateAiFillBatchInput) =>
+        call<AiFillBatchSummary>(host, `/api/surveys/${surveyId}/ai-fill/batches`, {
+          method: "POST",
+          body: input,
+        }),
+      getBatch: (surveyId: string, batchId: string) =>
+        call<AiFillBatchSummary>(host, `/api/surveys/${surveyId}/ai-fill/batches/${batchId}`),
+      cancelBatch: (surveyId: string, batchId: string) =>
+        call<AiFillBatchSummary>(host, `/api/surveys/${surveyId}/ai-fill/batches/${batchId}/cancel`, {
+          method: "POST",
+        }),
+      deleteBatch: (surveyId: string, batchId: string) =>
+        call<{ ok: boolean }>(host, `/api/surveys/${surveyId}/ai-fill/batches/${batchId}`, {
+          method: "DELETE",
+        }),
+      responses: (surveyId: string, batchId: string) =>
+        call<{ items: SurveyResponseView[] }>(
+          host,
+          `/api/surveys/${surveyId}/ai-fill/batches/${batchId}/responses`,
+        ),
+      exportUrl: (surveyId: string, batchId: string) =>
+        `/api/surveys/${surveyId}/ai-fill/batches/${batchId}/export`,
+      async downloadExport(
+        surveyId: string,
+        batchId: string,
+        filename: string,
+      ): Promise<void> {
+        if (!host.transport.download) throw new SurveysApiError(0, "download_unsupported", null);
+        await host.transport.download(
+          `/api/surveys/${surveyId}/ai-fill/batches/${batchId}/export`,
+          filename,
+        );
+      },
     },
     // ── 研究分析（固定运行）：权威契约见 ../contracts（SurveyResearchRecipe 等），
     // 面板组件只经这组方法访问 /api/research/*，不在组件里拼路径。

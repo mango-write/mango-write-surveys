@@ -23,6 +23,7 @@ import { useSurveysNotify } from "../notify.js";
 import { useSurveysApi } from "../api.js";
 import { setAiCreatedSurveyHandoff } from "../lib/ai-created-handoff.js";
 import SurveyCreateStart from "../components/SurveyCreateStart.vue";
+import SurveyAiFillIntroCard from "../components/SurveyAiFillIntroCard.vue";
 import SurveyTemplatePicker from "../components/SurveyTemplatePicker.vue";
 import type { SurveyTemplate } from "../lib/templates.js";
 
@@ -224,6 +225,7 @@ onMounted(load);
         @pick-template="templateOpen = true"
         @create-blank="createOpen = true"
       />
+      <SurveyAiFillIntroCard v-if="items.length" />
       <div class="mw-toolbar tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
         <IconField class="tw:w-60">
           <InputIcon><Search /></InputIcon>
@@ -274,11 +276,14 @@ onMounted(load);
         @retry="load"
       >
         <template #empty-action>
-          <SurveyCreateStart
-            variant="hero"
-            @pick-template="templateOpen = true"
-            @create-blank="createOpen = true"
-          />
+          <div class="tw:flex tw:w-full tw:flex-col tw:gap-4">
+            <SurveyCreateStart
+              variant="hero"
+              @pick-template="templateOpen = true"
+              @create-blank="createOpen = true"
+            />
+            <SurveyAiFillIntroCard />
+          </div>
         </template>
         <p
           v-if="items.length && !filtered.length"

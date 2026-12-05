@@ -12,6 +12,7 @@ import type { SurveysActor } from "../ports.js";
 import {
   ApplySurveyReviewFindingInputSchema,
   ApplySurveyReviewPlanInputSchema,
+  CreateAiFillBatchInputSchema,
   CreateSurveyInputSchema,
   SetSurveyStatusInputSchema,
   StartSurveyInputSchema,
@@ -19,6 +20,7 @@ import {
   UpdateSurveyInputSchema,
 } from "../contracts/index.js";
 
+import type { AiFillService } from "./ai-fill.js";
 import type { SurveysCollection } from "./collection.js";
 import { SurveyError } from "./errors.js";
 import { InvalidUploadError } from "./upload-validation.js";
@@ -41,6 +43,7 @@ export interface SurveysRouterDeps {
   collection: SurveysCollection;
   media: SurveysMedia;
   pretest?: ReturnType<typeof createPretestService>;
+  aiFill?: AiFillService;
   /** 宿主认证后的主体与归属空间（身份永不来自请求体）。 */
   actorOf: (c: Context) => SurveysActor;
 }
@@ -135,7 +138,7 @@ function buildContentDisposition(
 }
 
 export function createSurveysManageRoutes(deps: SurveysRouterDeps): Hono {
-  const { service, media, actorOf, pretest } = deps;
+  const { service, media, actorOf, pretest, aiFill } = deps;
   const routes = new Hono();
 
   // 管理面 bodyLimit 只管 JSON 写入；媒体上传走自己的 6MB 闸（multipart 外壳比
@@ -313,6 +316,114 @@ export function createSurveysManageRoutes(deps: SurveysRouterDeps): Hono {
         ),
       ),
     ),
+  );
+
+  // ── AI 模拟填写（合成数据批次，物理隔离于真实 survey_responses）────────────
+  routes.get(
+    "/:id/ai-fill/batches",
+    handle(async (c) => {
+      if (!aiFill) throw new SurveyError("not_found", 404);
+      return c.json({
+        items: await aiFill.listBatches(
+          actorOf(c).userId,
+          uuidParam(c, "id"),
+          c.req.query("revisionId"),
+        ),
+      });
+    }),
+  );
+
+  routes.post(
+    "/:id/ai-fill/batches",
+    handle(async (c) => {
+      if (!aiFill) throw new SurveyError("not_found", 404);
+      const parsed = CreateAiFillBatchInputSchema.safeParse(await jsonBody(c));
+      if (!parsed.success) {
+        throw new SurveyError(
+          "invalid_input",
+          400,
+          parsed.error.issues[0]?.message ?? "输入不合法",
+        );
+      }
+      return c.json(
+        await aiFill.createBatch(actorOf(c).userId, uuidParam(c, "id"), parsed.data),
+        201,
+      );
+    }),
+  );
+
+  routes.get(
+    "/:id/ai-fill/batches/:batchId",
+    handle(async (c) => {
+      if (!aiFill) throw new SurveyError("not_found", 404);
+      return c.json(
+        await aiFill.getBatch(
+          actorOf(c).userId,
+          uuidParam(c, "id"),
+          uuidParam(c, "batchId"),
+        ),
+      );
+    }),
+  );
+
+  routes.post(
+    "/:id/ai-fill/batches/:batchId/cancel",
+    handle(async (c) => {
+      if (!aiFill) throw new SurveyError("not_found", 404);
+      return c.json(
+        await aiFill.cancelBatch(
+          actorOf(c).userId,
+          uuidParam(c, "id"),
+          uuidParam(c, "batchId"),
+        ),
+      );
+    }),
+  );
+
+  routes.delete(
+    "/:id/ai-fill/batches/:batchId",
+    handle(async (c) => {
+      if (!aiFill) throw new SurveyError("not_found", 404);
+      await aiFill.deleteBatch(
+        actorOf(c).userId,
+        uuidParam(c, "id"),
+        uuidParam(c, "batchId"),
+      );
+      return c.json({ ok: true });
+    }),
+  );
+
+  routes.get(
+    "/:id/ai-fill/batches/:batchId/responses",
+    handle(async (c) => {
+      if (!aiFill) throw new SurveyError("not_found", 404);
+      return c.json({
+        items: await aiFill.listBatchResponses(
+          actorOf(c).userId,
+          uuidParam(c, "id"),
+          uuidParam(c, "batchId"),
+        ),
+      });
+    }),
+  );
+
+  routes.get(
+    "/:id/ai-fill/batches/:batchId/export",
+    handle(async (c) => {
+      if (!aiFill) throw new SurveyError("not_found", 404);
+      const { filename, csv } = await aiFill.exportBatchCsv(
+        actorOf(c).userId,
+        uuidParam(c, "id"),
+        uuidParam(c, "batchId"),
+      );
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header(
+        "Content-Disposition",
+        buildContentDisposition(filename, { fallback: "survey.csv" }),
+      );
+      c.header("Cache-Control", "no-store");
+      return c.body(csv);
+    }),
   );
 
   // ── 题目选项图媒体 ────────────────────────────────────────────────────────

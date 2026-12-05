@@ -177,3 +177,45 @@ CREATE UNIQUE INDEX IF NOT EXISTS survey_research_runs_input_key
   ON survey_research_runs (survey_id, input_hash);
 CREATE INDEX IF NOT EXISTS survey_research_runs_survey_created_idx
   ON survey_research_runs (survey_id, created_at);
+
+CREATE TABLE IF NOT EXISTS survey_synthetic_batches (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id             text NOT NULL,
+  team_id             uuid,
+  survey_id           uuid NOT NULL,
+  revision_id         uuid NOT NULL,
+  name                text NOT NULL,
+  status              text NOT NULL DEFAULT 'running',
+  target_count        integer NOT NULL,
+  completed_count     integer NOT NULL DEFAULT 0,
+  failed_count        integer NOT NULL DEFAULT 0,
+  config_json         jsonb NOT NULL DEFAULT '{}',
+  error_message       text,
+  research_dataset_id uuid,
+  created_at          timestamptz(6) NOT NULL DEFAULT now(),
+  updated_at          timestamptz(6) NOT NULL DEFAULT now(),
+  completed_at        timestamptz(6)
+);
+CREATE INDEX IF NOT EXISTS survey_synthetic_batches_survey_created_idx
+  ON survey_synthetic_batches (survey_id, created_at);
+CREATE INDEX IF NOT EXISTS survey_synthetic_batches_user_team_idx
+  ON survey_synthetic_batches (user_id, team_id);
+
+CREATE TABLE IF NOT EXISTS survey_synthetic_responses (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      text NOT NULL,
+  team_id      uuid,
+  batch_id     uuid NOT NULL,
+  survey_id    uuid NOT NULL,
+  revision_id  uuid NOT NULL,
+  seq          integer NOT NULL,
+  persona_json jsonb NOT NULL DEFAULT '{}',
+  answers_json jsonb NOT NULL DEFAULT '{}',
+  created_at   timestamptz(6) NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS survey_synthetic_responses_batch_seq_key
+  ON survey_synthetic_responses (batch_id, seq);
+CREATE INDEX IF NOT EXISTS survey_synthetic_responses_survey_batch_idx
+  ON survey_synthetic_responses (survey_id, batch_id);
+CREATE INDEX IF NOT EXISTS survey_synthetic_responses_user_team_idx
+  ON survey_synthetic_responses (user_id, team_id);
