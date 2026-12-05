@@ -404,7 +404,8 @@ it("falls back to manual role selection when no structured models exist", async 
   // 按模板顺序取角色下拉。
   const roleSelects = wrapper
     .find(".manual-plan .role-grid")
-    .findAllComponents({ name: "MwSelect" });
+    .findAllComponents({ name: "MwSelect" })
+    .filter((select: { props: (key: string) => unknown }) => !select.props("multiple"));
   expect(roleSelects).toHaveLength(4);
   const roles = ["construct:c1", "variable:q2", "construct:c2", "variable:q3"];
   for (const [index, value] of roles.entries()) {
