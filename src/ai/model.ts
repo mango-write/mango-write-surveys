@@ -4,7 +4,9 @@ export interface SurveyModelPort {
   complete(req: {
     system: string;
     user: string;
+    temperature?: number;
+    maxTokens?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
-  }): Promise<{ text: string }>;
+  }): Promise<{ text: string; modelId?: string }>;
 }

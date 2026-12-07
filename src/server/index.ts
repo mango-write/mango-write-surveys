@@ -73,3 +73,14 @@ export {
   createResearchRoutes,
   type ResearchRouterDeps,
 } from "./research-routes.js";
+export {
+  AI_FILL_DEFAULT_CONCURRENCY,
+  AI_FILL_MAX_BATCHES_PER_SURVEY,
+  createAiFillService,
+  type AiFillBatchRecord,
+  type AiFillModelFactory,
+  type AiFillResponseRecord,
+  type AiFillService,
+  type AiFillStoragePort,
+  type CreateAiFillServiceOptions,
+} from "./ai-fill.js";
