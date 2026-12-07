@@ -40,39 +40,43 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
     <div v-scroll-fade.sm class="lifecycle-track__scroll">
       <template v-for="(segment, index) in segments" :key="segment.id">
         <span v-if="index > 0" class="track-connector" aria-hidden="true" />
-        <button
-          type="button"
-          class="track-segment"
-          :class="[
-            stage === segment.id && 'track-segment--active',
-            hasRevision === false && segment.id !== 'design' && 'track-segment--locked',
-          ]"
-          :disabled="hasRevision === false && segment.id !== 'design'"
-          :aria-current="stage === segment.id ? 'step' : undefined"
+        <span
+          class="track-segment-wrap"
           v-tooltip.top="
             hasRevision === false && segment.id !== 'design'
               ? t('surveys.publishFirst')
               : null
           "
-          @click="activate(segment.id)"
-          @keydown.enter.prevent="activate(segment.id)"
-          @keydown.space.prevent="activate(segment.id)"
         >
-          <span class="segment-label">{{ t(segment.key) }}</span>
-          <span
-            v-if="segment.id === 'design' && dirty"
-            class="segment-badge segment-badge--dirty"
-            v-tooltip.top="t('surveys.dirtyBadge')"
-          >{{ t("surveys.dirtyBadge") }}</span>
-          <span
-            v-else-if="segment.id === 'distribute' && hasRevision"
-            class="segment-badge"
-          >{{ statusText }}</span>
-          <span
-            v-else-if="segment.id === 'data' && hasRevision"
-            class="segment-badge segment-badge--count"
-          >{{ completedCount }}</span>
-        </button>
+          <button
+            type="button"
+            class="track-segment"
+            :class="[
+              stage === segment.id && 'track-segment--active',
+              hasRevision === false && segment.id !== 'design' && 'track-segment--locked',
+            ]"
+            :disabled="hasRevision === false && segment.id !== 'design'"
+            :aria-current="stage === segment.id ? 'step' : undefined"
+            @click="activate(segment.id)"
+            @keydown.enter.prevent="activate(segment.id)"
+            @keydown.space.prevent="activate(segment.id)"
+          >
+            <span class="segment-label">{{ t(segment.key) }}</span>
+            <span
+              v-if="segment.id === 'design' && dirty"
+              class="segment-badge segment-badge--dirty"
+              v-tooltip.top="t('surveys.dirtyBadge')"
+            >{{ t("surveys.dirtyBadge") }}</span>
+            <span
+              v-else-if="segment.id === 'distribute' && hasRevision"
+              class="segment-badge"
+            >{{ statusText }}</span>
+            <span
+              v-else-if="segment.id === 'data' && hasRevision"
+              class="segment-badge segment-badge--count"
+            >{{ completedCount }}</span>
+          </button>
+        </span>
       </template>
     </div>
   </nav>
@@ -97,6 +101,12 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
   width: 12px;
   height: 1px;
   background: var(--color-border-strong);
+}
+.track-segment-wrap {
+  display: inline-flex;
+}
+.track-segment-wrap :deep(.track-segment:disabled) {
+  pointer-events: none;
 }
 .track-segment {
   position: relative;

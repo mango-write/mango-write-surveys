@@ -5,7 +5,7 @@
 // 浮层由宿主容器自绘（isolation 内 1–99 层），不与全局浮层抢 z-index。
 // 悬挂菜单是误触根源：打开期间监听全局 pointerdown（锚点外）/Esc/滚动（捕获，
 // 画布内滚动也算）即关；手机档底部弹层带 scrim，点 scrim 关闭。
-import { onBeforeUnmount, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { vScrollFade } from "@mango-write/ui-vue/lib/scroll-fade";
 import {
@@ -94,6 +94,39 @@ const GROUPS: Array<{ labelKey: string; items: TypeItem[] }> = [
 ];
 
 const rootRef = ref<HTMLElement | null>(null);
+const openUpward = ref(false);
+const maxMenuHeight = ref<number | null>(null);
+
+function findScrollBounds(anchor: Element): { top: number; bottom: number } {
+  let parent = anchor.parentElement;
+  while (parent && parent !== document.body) {
+    const overflowY = getComputedStyle(parent).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden" || overflowY === "clip") {
+      const r = parent.getBoundingClientRect();
+      return { top: Math.max(0, r.top), bottom: Math.min(window.innerHeight, r.bottom) };
+    }
+    parent = parent.parentElement;
+  }
+  return { top: 0, bottom: window.innerHeight };
+}
+
+function updatePlacement() {
+  if (typeof window === "undefined") return;
+  const anchor = rootRef.value?.closest(".menu-anchor");
+  if (!anchor) {
+    openUpward.value = false;
+    maxMenuHeight.value = null;
+    return;
+  }
+  const rect = anchor.getBoundingClientRect();
+  const bounds = findScrollBounds(anchor);
+  const spaceBelow = Math.max(0, bounds.bottom - rect.bottom - 12);
+  const spaceAbove = Math.max(0, rect.top - bounds.top - 12);
+  const upward = spaceBelow < 280 && spaceAbove > spaceBelow;
+  openUpward.value = upward;
+  const available = upward ? spaceAbove : spaceBelow;
+  maxMenuHeight.value = Math.max(160, Math.min(520, Math.floor(available)));
+}
 
 // role=menu 的键盘义务：方向键在 menuitem 间移动焦点，Home/End 跳首尾
 // （Enter/Space 是原生按钮行为，不接管）。焦点已在菜单内才响应，不抢焦点。
@@ -156,6 +189,7 @@ watch(
   () => props.open,
   (open) => {
     listen(open);
+    if (open) void nextTick(updatePlacement);
   },
   { immediate: true },
 );
@@ -167,6 +201,8 @@ onBeforeUnmount(() => listen(false));
     <div
       ref="rootRef"
       class="survey-type-menu"
+      :class="{ 'is-upward': openUpward }"
+      :style="maxMenuHeight ? { maxHeight: `${maxMenuHeight}px` } : undefined"
       role="menu"
       @keydown="onMenuKeydown"
     >
@@ -212,6 +248,10 @@ onBeforeUnmount(() => listen(false));
   background: var(--color-surface-overlay, var(--color-surface-base));
   box-shadow: var(--shadow-md);
   overflow: hidden;
+}
+.survey-type-menu.is-upward {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 .survey-type-menu__scroll {
   flex: 1;

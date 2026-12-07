@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { useConfirm } from "@mango-write/ui-vue/lib/confirm";
 import Button from "@mango-write/ui-vue/components/Button";
 import { Pause, Play, Square } from "lucide-vue-next";
 
@@ -18,19 +17,6 @@ const emit = defineEmits<{
   close: [];
 }>();
 const { t } = useI18n();
-const confirm = useConfirm();
-
-function confirmClose() {
-  confirm.require({
-    header: t("surveys.close"),
-    message: t("surveys.closeConfirm"),
-    acceptLabel: t("surveys.close"),
-    rejectLabel: t("surveys.cancel"),
-    rejectProps: { severity: "secondary", text: true },
-    acceptProps: { severity: "danger" },
-    accept: () => emit("close"),
-  });
-}
 </script>
 
 <template>
@@ -72,18 +58,21 @@ function confirmClose() {
       </div>
     </template>
     <template v-else>
-      <Button v-if="status === 'published'" :label="t('surveys.pause')" severity="secondary" text
-        :disabled="!canWrite || busy" @click="emit('change', 'paused')" />
-      <Button v-else-if="status === 'paused'" :label="t('surveys.resume')" severity="secondary" text
-        :disabled="!canWrite || busy" @click="emit('change', 'published')" />
-      <Button v-if="status !== 'closed' && hasRevision" :label="t('surveys.close')" severity="secondary" text
-        :disabled="!canWrite || busy" @click="confirmClose" />
+      <div class="survey-status-actions__inline-group mw-size-sm">
+        <Button v-if="status === 'published'" :label="t('surveys.pause')" severity="secondary" variant="outlined"
+          :disabled="!canWrite || busy" @click="emit('change', 'paused')" />
+        <Button v-else-if="status === 'paused'" :label="t('surveys.resume')" severity="secondary" variant="outlined"
+          :disabled="!canWrite || busy" @click="emit('change', 'published')" />
+        <Button v-if="status !== 'closed' && hasRevision" :label="t('surveys.close')" severity="danger" variant="outlined"
+          :disabled="!canWrite || busy" @click="emit('close')" />
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.survey-status-actions--inline {
+.survey-status-actions--inline,
+.survey-status-actions__inline-group {
   display: flex;
   align-items: center;
   gap: 8px;

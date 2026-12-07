@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "@mango-write/ui-vue/components/Button";
 import Message from "@mango-write/ui-vue/components/Message";
 import Popover from "@mango-write/ui-vue/components/Popover";
-import { Check, Sparkles } from "lucide-vue-next";
+import { Check, Copy, Sparkles } from "lucide-vue-next";
 import { vScrollFade } from "@mango-write/ui-vue/lib/scroll-fade";
 import { buildSurveyReviewPlan, type SurveyDefinition } from "../../core/index.js";
 import type { SurveyReviewFinding, ToolSurveyDelivery } from "../../contracts/index.js";
 import { SOURCES, STANDARDS_CHECKS } from "../../standards/index.js";
 import { reviewChangeRows, type ReviewChangeContext } from "../lib/review-change-rows.js";
+import { formatFindingCopyText } from "../lib/propose-summary.js";
 
 const props = defineProps<{
   questionId?: string;
@@ -23,6 +24,29 @@ const emit = defineEmits<{ apply: [findingId: string]; dismiss: [findingId: stri
 const { t } = useI18n();
 const panel = ref<{ toggle: (event: Event) => void; hide: () => void } | null>(null);
 const opened = ref(false);
+const copiedFindingId = ref("");
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
+onBeforeUnmount(() => {
+  if (copyTimer) clearTimeout(copyTimer);
+});
+async function copyFinding(finding: SurveyReviewFinding) {
+  const text = formatFindingCopyText(finding, props.stale ? [] : rowsFor(finding), {
+    heading: heading.value,
+    impact: t("surveys.inlineReview.impact"),
+    before: t("surveys.inlineReview.before"),
+    after: t("surveys.inlineReview.after"),
+  });
+  try {
+    await navigator.clipboard?.writeText(text);
+    copiedFindingId.value = finding.id;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copiedFindingId.value = "";
+    }, 1800);
+  } catch {
+    // clipboard unavailable in restricted contexts
+  }
+}
 const checks = new Map(STANDARDS_CHECKS.map((check) => [check.id, check]));
 const findings = computed(() => props.report.findings.filter((finding) => {
   if (props.questionId) {
@@ -125,7 +149,13 @@ const heading = computed(() => {
             </div>
           </details>
           <div class="review-finding__actions">
-            <Button :label="t('surveys.inlineReview.dismiss')" text severity="secondary"
+            <Button v-if="disabled"
+              :label="copiedFindingId === finding.id ? t('surveys.propose.copied') : t('surveys.inlineReview.copy')"
+              severity="secondary" variant="outlined"
+              @click="copyFinding(finding)">
+              <template #icon><Check v-if="copiedFindingId === finding.id" :size="14" /><Copy v-else :size="14" /></template>
+            </Button>
+            <Button v-if="!disabled" :label="t('surveys.inlineReview.dismiss')" text severity="secondary"
               :disabled="applying" @click="emit('dismiss', finding.id)" />
             <Button v-if="finding.suggestedOps?.length" :label="t('surveys.inlineReview.apply')"
               :icon="Check" severity="warn" :loading="applying"

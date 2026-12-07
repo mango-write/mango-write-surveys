@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { SurveyAnswers, SurveyOption, SurveyQuestion } from "../../contracts/index.js";
+import Button from "@mango-write/ui-vue/components/Button";
 import InputText from "@mango-write/ui-vue/components/InputText";
 import Textarea from "@mango-write/ui-vue/components/Textarea";
 import InputNumber from "@mango-write/ui-vue/components/InputNumber";
@@ -125,6 +126,10 @@ function moveRanking(index: number, delta: number) {
   if (to < 0 || to >= next.length) return;
   next.splice(to, 0, ...next.splice(index, 1));
   emit("update:modelValue", next);
+}
+function confirmRankingOrder() {
+  if (!rankingQuestion.value || props.disabled) return;
+  emit("update:modelValue", [...rankingOrder.value]);
 }
 
 // ── 矩阵：答案 { rowId: columnId | columnId[] }。────────────────────────
@@ -500,7 +505,16 @@ const statementHtml = computed(() =>
           </span>
         </li>
       </ol>
-      <small class="tw:text-muted">{{ t("surveys.rankHint") }}</small>
+      <div class="ranking-footer mw-size-sm">
+        <Button
+          v-if="!rankingActive && !disabled"
+          severity="secondary"
+          variant="outlined"
+          :label="t('surveys.rankConfirmOrder')"
+          @click="confirmRankingOrder"
+        />
+        <small class="tw:text-muted">{{ t("surveys.rankHint") }}</small>
+      </div>
     </template>
     <template v-else-if="matrixQuestion">
       <div class="mx">
@@ -740,6 +754,13 @@ const statementHtml = computed(() =>
 .ranking-btn:hover:not(:disabled) {
   border-color: var(--color-brand-400);
   color: var(--color-brand-600);
+}
+.ranking-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 .ranking-btn:disabled {
   opacity: 0.4;

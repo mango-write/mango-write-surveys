@@ -17,7 +17,7 @@ import Button from "@mango-write/ui-vue/components/Button";
 import Dialog from "@mango-write/ui-vue/components/Dialog";
 import Message from "@mango-write/ui-vue/components/Message";
 import Tag from "@mango-write/ui-vue/components/Tag";
-import { Check, ChevronUp, Eye, History, List, Menu as MenuIcon, Redo2, Send, TriangleAlert, Undo2 } from "lucide-vue-next";
+import { Check, ChevronUp, Eye, History, List, Menu as MenuIcon, Redo2, RefreshCw, Send, TriangleAlert, Undo2 } from "lucide-vue-next";
 import type {
   SurveyDetail,
   SurveyPretestItemFeedback,
@@ -57,8 +57,14 @@ import SurveyPretestPanel from "../components/SurveyPretestPanel.vue";
 import SurveyResearchDesignSummary from "../components/SurveyResearchDesignSummary.vue";
 import SurveySwitcher from "../components/SurveySwitcher.vue";
 import SurveyInlineReview from "../components/SurveyInlineReview.vue";
+import SurveyProposeBar, { type ProposeLocateTarget } from "../components/SurveyProposeBar.vue";
 import SurveyStageNavigation from "../components/SurveyStageNavigation.vue";
 import { reviewChangeRows, type ReviewChangeRow } from "../lib/review-change-rows.js";
+import {
+  formatReadOnlyEditCopyText,
+  summarizeAppliedEdit,
+  type AppliedAiEditSummary,
+} from "../lib/propose-summary.js";
 import type { SurveyStageNavigation as SurveyStageNavigationModel } from "../workspace-navigation.js";
 import {
   takeAiCreatedSurveyHandoff,
@@ -96,8 +102,10 @@ const workspaceRevisionId = ref(
   typeof route.query.revisionId === "string" ? route.query.revisionId : "",
 );
 const selectedQuestionId = ref("");
+const focusVariableId = ref("");
 const previewOpen = ref(false);
 const mobileNavigationOpen = ref(false);
+const stageBodyRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null);
 const canvasRef = ref<InstanceType<typeof SurveyDesignCanvas> | null>(null);
 const dataAnalysisRef = ref<InstanceType<typeof SurveyDataAnalysis> | null>(null);
 const stageNavigation = ref<SurveyStageNavigationModel | null>(null);
@@ -111,8 +119,8 @@ const boundSurveyId = ref(
 const surveyId = computed(() => boundSurveyId.value);
 
 const leftTabs = computed<SurveyShellTab[]>(() => {
-  if (stage.value === "data") return [{ id: "data", label: t("surveys.dataViewLabel"), icon: List }];
-  if (stage.value === "analysis") return [{ id: "analysis", label: t("surveys.savedAnalysis"), icon: List }];
+  if (stage.value === "data") return [{ id: "data", label: t("surveys.dataTab"), icon: List }];
+  if (stage.value === "analysis") return [{ id: "analysis", label: t("surveys.analysisTab"), icon: List }];
   if (stage.value === "distribute") return [{ id: "versions", label: t("surveys.versionsTab"), icon: History }];
   return [
     { id: "outline", label: t("surveys.outlineTab"), icon: List },
@@ -186,6 +194,8 @@ const autosave = useSurveyAutosave({
 
 /** 所有编辑（画布、设置面板、发放页的回收上限）的唯一变更入口。 */
 function commit(next: SurveyDraftState, label?: string) {
+  recentAiEdit.value = null;
+  canUndoAiEdit.value = false;
   history.commit(next, { source: "user", label });
   autosave.schedule();
 }
@@ -193,6 +203,8 @@ function commitDefinition(next: SurveyDetail["definition"], label?: string) {
   commit({ ...history.current.value, definition: next }, label);
 }
 function onReviewApply(next: SurveyDetail, label: string) {
+  recentAiEdit.value = null;
+  canUndoAiEdit.value = false;
   survey.value = next;
   draftVersion.value = next.draftVersion;
   history.commit(
@@ -202,18 +214,24 @@ function onReviewApply(next: SurveyDetail, label: string) {
   autosave.settled();
 }
 function onReviewDismiss(next: SurveyDetail) {
-  survey.value = next;
-  draftVersion.value = next.draftVersion;
+  // 忽略诊断不变更草稿内容：绝不回写 draftVersion，避免用远端新版本号掩盖其他窗口的并发修改。
+  survey.value = survey.value
+    ? { ...survey.value, review: next.review ?? null }
+    : next;
 }
 // 撤销/重做改写历史：先把在途保存落盘，保证 PATCH 的 expectedVersion 以
 // 落盘后的版本为基点单调、最终落盘内容 = 当前画布内容；否则撤销后的保存与
 // 在途保存竞速，刷新窗口可能把撤销前的正文留成服务端正本。防抖未发的
 // pending 不必先发：schedule() 会以撤销后的快照重新计时，一发即最新。
 async function undo() {
+  recentAiEdit.value = null;
+  canUndoAiEdit.value = false;
   if (autosave.status.value === "saving") await autosave.flush();
   if (history.undo()) autosave.schedule();
 }
 async function redo() {
+  recentAiEdit.value = null;
+  canUndoAiEdit.value = false;
   if (autosave.status.value === "saving") await autosave.flush();
   if (history.redo()) autosave.schedule();
 }
@@ -226,6 +244,8 @@ async function redo() {
 // 改动不能被迟到的结果覆盖，转横幅让用户决定。
 type SurveyEditDelivery = Extract<ToolSurveyDelivery, { type: "survey_edit" }>;
 const aiStaleDelivery = ref<SurveyEditDelivery | null>(null);
+const recentAiEdit = ref<AppliedAiEditSummary | null>(null);
+const canUndoAiEdit = ref(false);
 const {
   report: reviewReport,
   busy: reviewBusy,
@@ -235,6 +255,7 @@ const {
   receive: receiveReview,
   discard: discardReview,
   discardFinding,
+  discardAll: discardAllReview,
   request: askResearch,
   applyFinding,
   applyPlan,
@@ -321,6 +342,11 @@ function applyEditDelivery(delivery: SurveyEditDelivery, persisted: boolean) {
         { ...history.current.value, definition: nextDefinition },
         { source: "assistant", label: delivery.summary },
       );
+      recentAiEdit.value = summarizeAppliedEdit(before, nextDefinition, delivery.appliedOps, {
+        operationId: delivery.operationId,
+        summary: delivery.summary,
+      });
+      canUndoAiEdit.value = true;
     }
     if (survey.value) {
       survey.value = {
@@ -360,6 +386,11 @@ function applyEditDelivery(delivery: SurveyEditDelivery, persisted: boolean) {
       { ...history.current.value, definition: nextDefinition },
       { source: "assistant", label: delivery.summary },
     );
+    recentAiEdit.value = summarizeAppliedEdit(before, nextDefinition, delivery.appliedOps, {
+      operationId: delivery.operationId,
+      summary: delivery.summary,
+    });
+    canUndoAiEdit.value = true;
     autosave.schedule();
     notify.success(t("surveys.copilot.applied", { n: result.applied.length }));
   }
@@ -384,6 +415,16 @@ async function applySurveyDelivery(delivery: ToolSurveyDelivery) {
   if (delivery.surveyId !== surveyId.value) return;
   if (!survey.value?.canWrite) {
     notify.warn(t("surveys.copilot.readOnly"));
+    recentAiEdit.value = {
+      operationId: delivery.operationId,
+      summary: delivery.summary,
+      count: delivery.appliedOps.length,
+      questionIds: [],
+      coverChanged: false,
+      readOnly: true,
+      copyText: formatReadOnlyEditCopyText(delivery.summary, delivery.appliedOps),
+    };
+    canUndoAiEdit.value = false;
     return;
   }
   if (autosave.status.value === "saving") await autosave.flush();
@@ -407,6 +448,23 @@ async function applySurveyDelivery(delivery: ToolSurveyDelivery) {
   );
 }
 
+function dismissAiEdit() {
+  recentAiEdit.value = null;
+  canUndoAiEdit.value = false;
+}
+
+function locateProposeTarget(target: ProposeLocateTarget) {
+  if (target.kind === "question") {
+    void canvasRef.value?.locateQuestion(target.questionId, { flash: true });
+    return;
+  }
+  if (target.kind === "page") {
+    canvasRef.value?.locatePage(target.pageId);
+    return;
+  }
+  canvasRef.value?.locateCover();
+}
+
 function confirmStaleDelivery() {
   const delivery = aiStaleDelivery.value;
   aiStaleDelivery.value = null;
@@ -427,12 +485,42 @@ function mountCopilotHandlers() {
 }
 mountCopilotHandlers();
 
-// 上下文引用：当前选中题目（id + 题干摘要）与所在页——「把这道题改成多选」
-// 的可解析锚点。ambient refs（非选区形态），随每轮消息注入 ephemeral 上下文。
+const activeDataSource = ref<{
+  syntheticBatchId: string | null;
+  syntheticBatchName: string | null;
+}>({ syntheticBatchId: null, syntheticBatchName: null });
+
+// 上下文引用：设计态锚定当前选中题目与所在页；数据/分析态锚定当前阶段、版本、数据源与运行（协议 §5.1）。
 const copilotContextRefs = computed(() => {
   const current = survey.value;
+  if (!current) return [];
+  if (stage.value === "data" || stage.value === "analysis") {
+    const activeRevId = workspaceRevisionId.value || current.currentRevisionId || "";
+    const activeRunId = typeof route.query.run === "string" ? route.query.run : "";
+    const revNo = current.revisions.find((r) => r.id === activeRevId)?.revision;
+    const stageLabel = t(stage.value === "data" ? "surveys.stage.data" : "surveys.stage.analysis");
+    const parts = [stageLabel];
+    if (revNo) parts.push(`v${revNo}`);
+    parts.push(
+      activeDataSource.value.syntheticBatchId
+        ? t("surveys.copilot.contextSourceSynthetic", {
+            name: activeDataSource.value.syntheticBatchName || activeDataSource.value.syntheticBatchId,
+            id: activeDataSource.value.syntheticBatchId,
+          })
+        : t("surveys.copilot.contextSourceReal"),
+    );
+    if (activeRunId) parts.push(`run:${activeRunId}`);
+    if (!current.canWrite) parts.push(t("surveys.copilot.contextReadOnly"));
+    return [
+      {
+        kind: "survey-page" as const,
+        refId: `stage:${stage.value}`,
+        snippet: parts.join(" · "),
+      },
+    ];
+  }
   const selectedId = selectedQuestionId.value;
-  if (!current || !selectedId) return [];
+  if (!selectedId) return [];
   const question = definition.value.questions.find((candidate) => candidate.id === selectedId);
   if (!question) return [];
   const page = definition.value.pages.find((candidate) => candidate.questionIds.includes(selectedId));
@@ -488,12 +576,12 @@ const copilotPresentation = computed<SurveysCopilotSurfacePresentation | null>((
           : t("surveys.copilot.surfacePlaceholder"),
     actions:
       stage.value === "design" && survey.value.canWrite
-        ? [{ id: "survey-review", label: t("surveys.assistant.review"), primary: true, run: askResearch }]
+        ? [{ id: "survey-review", label: t("surveys.assistant.review"), primary: false, run: askResearch }]
         : stage.value === "data" || stage.value === "analysis"
           ? [{
               id: "survey-analysis",
               label: t("surveys.assistant.analyze"),
-              primary: true,
+              primary: false,
               prompt: t("surveys.assistant.analysisRequest"),
               skillId: "survey-analysis",
               toolNames: ["research_read", "research_analyze", "research_run_read"],
@@ -616,6 +704,9 @@ async function load() {
   wasDeactivated = false;
   forceLeave = false;
   discardReview();
+  recentAiEdit.value = null;
+  canUndoAiEdit.value = false;
+  activeDataSource.value = { syntheticBatchId: null, syntheticBatchName: null };
   loading.value = true;
   error.value = "";
   try {
@@ -660,6 +751,8 @@ async function reconcileOnActivated() {
         canonicalSurveyJson(remote.definition) !== canonicalSurveyJson(definition.value) ||
         remote.responseLimit !== responseLimit.value
       ) {
+        recentAiEdit.value = null;
+        canUndoAiEdit.value = false;
         history.commit(
           { definition: remote.definition, responseLimit: remote.responseLimit },
           { source: "assistant" },
@@ -885,6 +978,14 @@ const pretestRevisionLine = computed(() => {
     ? t("surveys.publishCheck.pretestRevision", { n: ordinal })
     : t("surveys.publishCheck.pretestRevisionNone");
 });
+const publishPretestOk = computed(() => {
+  if (pretestInvitationsLoading.value || pretestInvitationsError.value) return false;
+  const current = pretestInvitations.value
+    .filter((item) => item.contentFingerprint === pretestCurrentFingerprint.value)
+    .reduce((sum, item) => sum + item.submissions.length, 0);
+  if (current > 0) return true;
+  return Boolean(publishDesign.value?.pretest) && pretestContentMatches.value !== false;
+});
 const publishPretestLine = computed(() => {
   if (pretestInvitationsLoading.value || (!pretestCurrentFingerprint.value && !pretestInvitationsError.value))
     return t("surveys.pretestPanel.loadingInvitations");
@@ -1008,6 +1109,10 @@ function removeSurvey() {
   confirm.require({
     header: t("surveys.deleteSurvey"),
     message: t("surveys.deleteSurveyConfirm"),
+    acceptLabel: t("surveys.deleteSurvey"),
+    rejectLabel: t("surveys.cancel"),
+    rejectProps: { severity: "secondary", text: true },
+    acceptProps: { severity: "danger" },
     accept: () =>
       void action(async () => {
         await surveysApi.remove(survey.value!.id);
@@ -1101,10 +1206,45 @@ watch(
   },
 );
 
+let countRefreshSeq = 0;
+async function refreshSurveyCounts() {
+  if (!survey.value || busy.value) return;
+  const seq = ++countRefreshSeq;
+  try {
+    const fresh = await surveysApi.get(survey.value.id);
+    if (seq !== countRefreshSeq || busy.value || !survey.value || fresh.id !== survey.value.id) return;
+    survey.value = {
+      ...fresh,
+      definition: history.current.value.definition,
+      responseLimit: history.current.value.responseLimit,
+    };
+  } catch {
+    // 静默刷新计数失败不打断界面
+  }
+}
+
+function onUpdateResearchDesign(nextDesign: NonNullable<SurveyDetail["definition"]["researchDesign"]>) {
+  commitDefinition(
+    { ...definition.value, researchDesign: nextDesign },
+    "research-design",
+  );
+}
+
+function onAnalyzeVariable(variableId: string) {
+  focusVariableId.value = variableId;
+  stage.value = "analysis";
+}
+
 watch(stage, (value, previous) => {
   if (value !== "data" && value !== "analysis") dataBadgeCount.value = null;
   if (value === previous) return;
   stageNavigation.value = null;
+  void nextTick(() => {
+    const raw = stageBodyRef.value;
+    const el = raw instanceof HTMLElement ? raw : raw?.$el;
+    if (el instanceof HTMLElement) el.scrollTop = 0;
+  });
+  if (value === "distribute") void refreshSurveyCounts();
   updateWorkspaceQuery({
     stage: value === "design" ? undefined : value,
     run: value === "analysis" ? route.query.run as string | undefined : undefined,
@@ -1175,6 +1315,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
           :can-write="survey.canWrite"
           :can-delete="survey.canDelete"
           :busy="busy"
+          :hide-status-actions="stage === 'distribute'"
           @change="setStatus($event)"
           @close="closeSurvey"
           @remove="removeSurvey"
@@ -1188,25 +1329,63 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
               <!-- 跨卷切换：返回箭头 + 标题即切换入口，按需拉取，不常驻第二份列表。 -->
               <SurveySwitcher v-if="survey" :current-id="surveyId" :current-title="definition.title || survey.title" />
               <h1 v-else>{{ definition.title || t("surveys.heading") }}</h1>
-              <!-- 状态唯一展示位：设计段 muted 状态字，非设计段同位置换 Tag；不与轨道徽标重复。 -->
-              <span v-if="survey && stage === 'design'" class="draft-state tw:text-muted tw:text-xs"
-                v-tooltip.bottom="t('surveys.revisionHint')">{{ t(!hasRevision ? 'surveys.draftUnpublished' : definitionDirty ? 'surveys.draftUnpublishedChanges' : 'surveys.draftMatchesPublished') }}</span>
+              <!-- 状态唯一展示位：设计段下沉至编辑工具条，非设计段同位置保留 Tag。 -->
               <Tag
-                v-else-if="survey"
+                v-if="survey && stage !== 'design'"
                 :value="t(`surveys.status.${survey.status}`)"
                 :severity="severity(survey.status)"
               />
             </div>
-            <SurveyLifecycleTrack
-              v-if="survey"
-              :stage="stage"
-              :has-revision="hasRevision"
-              :status="survey.status"
-              :completed-count="dataBadgeCount ?? survey.completedCount"
-              :dirty="definitionDirty"
-              @change="stage = $event as Stage"
-            />
-            <div v-if="survey" class="topbar-actions">
+            <div class="topbar-right">
+              <SurveyLifecycleTrack
+                v-if="survey"
+                :stage="stage"
+                :has-revision="hasRevision"
+                :status="survey.status"
+                :completed-count="dataBadgeCount ?? survey.completedCount"
+                :dirty="definitionDirty"
+                @change="stage = $event as Stage"
+              />
+              <div v-if="survey && stage === 'distribute'" class="topbar-actions mw-size-sm">
+                <div
+                  v-if="survey.canWrite"
+                  class="save-state"
+                  :data-status="autosave.status.value"
+                  aria-live="polite"
+                >
+                  <span
+                    v-if="autosave.status.value === 'saving' || autosave.status.value === 'pending'"
+                    class="save-state__text"
+                  >{{ t("surveys.saving") }}</span>
+                  <span
+                    v-else-if="autosave.status.value === 'saved' && savedAtText"
+                    class="save-state__text"
+                  >{{ t("surveys.savedAt", { time: savedAtText }) }}</span>
+                  <Button
+                    v-else-if="autosave.status.value === 'error'"
+                    severity="danger"
+                    variant="text"
+                    :aria-label="t('surveys.saveRetry')"
+                    @click="autosave.retry()"
+                  >{{ t("surveys.saveRetry") }}</Button>
+                </div>
+                <Button
+                  severity="secondary"
+                  variant="text"
+                  :icon="RefreshCw"
+                  :aria-label="t('surveys.refresh')"
+                  v-tooltip.bottom="t('surveys.refresh')"
+                  @click="refreshSurveyCounts"
+                />
+              </div>
+            </div>
+          </header>
+          <div v-if="survey && stage === 'design'" class="design-toolbar mw-toolbar mw-size-sm">
+            <div class="design-toolbar__meta">
+              <span
+                class="draft-state tw:text-muted tw:text-xs"
+                v-tooltip.bottom="t('surveys.revisionHint')"
+              >{{ t(!hasRevision ? 'surveys.draftUnpublished' : definitionDirty ? 'surveys.draftUnpublishedChanges' : 'surveys.draftMatchesPublished') }}</span>
               <div
                 v-if="survey.canWrite"
                 class="save-state"
@@ -1235,6 +1414,8 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                   >{{ t("surveys.saveRetry") }}</Button
                 >
               </div>
+            </div>
+            <div class="topbar-actions">
               <!-- tooltip 挂外层 span：禁用按钮吃不掉指针事件，历史说明在禁用态也能看到。 -->
               <span class="history-action" v-tooltip.bottom="t('surveys.undoHint')">
                 <Button
@@ -1244,7 +1425,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                   :disabled="!canUndo"
                   @click="undo"
                 >
-                  <template #icon><Undo2 :size="16" /></template>
+                  <template #icon><Undo2 :size="15" /></template>
                 </Button>
               </span>
               <span class="history-action" v-tooltip.bottom="t('surveys.redoHint')">
@@ -1255,7 +1436,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                   :disabled="!canRedo"
                   @click="redo"
                 >
-                  <template #icon><Redo2 :size="16" /></template>
+                  <template #icon><Redo2 :size="15" /></template>
                 </Button>
               </span>
               <Button
@@ -1265,15 +1446,8 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                 v-tooltip.bottom="t('surveys.preview')"
                 @click="previewOpen = true"
               >
-                <template #icon><Eye :size="17" /></template>
+                <template #icon><Eye :size="16" /></template>
               </Button>
-              <Button
-                v-if="stage === 'design' && canPreviewBatch"
-                severity="secondary"
-                variant="text"
-                :label="t('surveys.assistant.batchPreview')"
-                @click="openBatchPreview"
-              />
               <Button
                 v-if="survey.canWrite"
                 severity="secondary"
@@ -1286,15 +1460,16 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                 :label="t('surveys.publish')"
                 :icon="Send"
                 :loading="busy"
-                :disabled="
-                  !survey.canWrite ||
-                  survey.status === 'closed' ||
-                  !!definitionIssues.length
+                :disabled="!survey.canWrite || survey.status === 'closed'"
+                v-tooltip.bottom="
+                  definitionIssues.length
+                    ? t('surveys.definitionInvalid', { n: definitionIssues.length })
+                    : null
                 "
                 @click="publish"
               />
             </div>
-          </header>
+          </div>
           <!-- AI 建卷落地提示：独立于下方错误/编辑横幅链，不互相挤占。 -->
           <Message
             v-if="aiCreatedCard"
@@ -1323,27 +1498,11 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
             >{{ t("surveys.conflictBanner")
             }}<Button :label="t('surveys.reload')" text @click="load"
           /></Message>
-          <Message
-            v-else-if="aiStaleDelivery"
-            severity="warn"
-            :closable="true"
-            @close="aiStaleDelivery = null"
-          >
-            {{ t("surveys.copilot.staleDelivery") }}<Button
-              :label="t('surveys.copilot.staleApply')"
-              text
-              severity="warn"
-              @click="confirmStaleDelivery"
-            /><Button
-              :label="t('surveys.copilot.staleDiscard')"
-              text
-              severity="secondary"
-              @click="aiStaleDelivery = null"
-          /></Message>
           <Message v-else-if="error" severity="error" :closable="false"
             >{{ error }}<Button :label="t('surveys.reload')" text @click="load"
           /></Message>
           <AsyncSlot
+            ref="stageBodyRef"
             v-scroll-fade
             class="stage-body"
             :status="
@@ -1354,10 +1513,37 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
             @retry="load"
           >
             <template v-if="survey">
+              <SurveyProposeBar
+                v-if="stage === 'design'"
+                :definition="definition"
+                :can-write="survey.canWrite"
+                :review-report="reviewReport"
+                :review-stale="reviewStale"
+                :review-busy="reviewBusy"
+                :review-applying="reviewApplying"
+                :can-preview-batch="canPreviewBatch"
+                :recent-ai-edit="recentAiEdit"
+                :stale-ai-edit="
+                  aiStaleDelivery
+                    ? { summary: aiStaleDelivery.summary, count: aiStaleDelivery.appliedOps.length }
+                    : null
+                "
+                :can-undo-edit="canUndoAiEdit && canUndo"
+                @locate="locateProposeTarget"
+                @preview-batch="openBatchPreview"
+                @dismiss-all="discardAllReview"
+                @recheck="askResearch"
+                @undo-edit="undo"
+                @dismiss-edit="dismissAiEdit"
+                @apply-stale-edit="confirmStaleDelivery"
+                @dismiss-stale-edit="aiStaleDelivery = null"
+              />
               <SurveyResearchDesignSummary
                 v-if="stage === 'design'"
                 :design="publishDesign"
                 :definition="definition"
+                :editable="survey.canWrite"
+                @update-design="onUpdateResearchDesign"
               />
               <SurveyDesignCanvas
                 v-if="stage === 'design'"
@@ -1367,6 +1553,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                 :active-question-id="selectedQuestionId"
                 :survey-id="surveyId"
                 :review-question-ids="reviewQuestionIds"
+                :edited-question-ids="recentAiEdit?.questionIds"
                 @select="selectedQuestionId = $event"
                 @change="(next, label) => commitDefinition(next, label)"
               >
@@ -1413,10 +1600,14 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                 :survey="survey"
                 :mode="stage === 'data' ? 'data' : 'analysis'"
                 :revision-id="workspaceRevisionId"
+                :focus-variable-id="focusVariableId"
                 @responses-loaded="onResponsesLoaded"
                 @revision-change="workspaceRevisionId = $event; updateWorkspaceQuery({ revisionId: $event || undefined })"
                 @navigation-change="stageNavigation = $event"
                 @run-change="updateWorkspaceQuery({ stage: 'analysis', run: $event || undefined })"
+                @analyze-variable="onAnalyzeVariable"
+                @consume-focus-variable="focusVariableId = ''"
+                @source-change="activeDataSource = { syntheticBatchId: $event.syntheticBatchId, syntheticBatchName: $event.syntheticBatchName }"
               />
             </template>
           </AsyncSlot>
@@ -1504,8 +1695,9 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
               <span>{{ t("surveys.publishCheck.noPending") }}</span>
             </div>
           </template>
-          <div role="listitem" class="publish-reminder">
-            <TriangleAlert aria-hidden="true" />
+          <div role="listitem" class="publish-reminder" :class="{ 'is-ok': publishPretestOk }">
+            <Check v-if="publishPretestOk" aria-hidden="true" />
+            <TriangleAlert v-else aria-hidden="true" />
             <span>
               {{ publishPretestLine }}
             </span>
@@ -1584,18 +1776,46 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 }
 .stage-topbar {
   flex: 0 0 auto;
+  height: var(--mw-subbar-height, 47px);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 4px 12px;
-  flex-wrap: wrap;
-  padding: 8px 14px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-surface-base);
 }
 .topbar-title {
   display: flex;
   align-items: center;
-  gap: .4rem;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.design-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 40px;
+  padding: 5px 14px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-base);
+}
+.design-toolbar__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 .draft-state { white-space: nowrap; }
@@ -1606,12 +1826,12 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 14rem;
+  max-width: 18rem;
 }
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 6px;
   margin-left: auto;
 }
 .history-action {
@@ -1643,14 +1863,24 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 }
 @media (max-width: 767.98px) {
   .stage-topbar {
+    height: auto;
+    min-height: var(--mw-subbar-height, 47px);
+    flex-wrap: wrap;
     gap: 8px;
     padding: 8px;
+  }
+  .topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .design-toolbar {
+    padding: 6px 8px;
   }
   .topbar-actions {
     width: 100%;
     justify-content: flex-end;
     flex-wrap: wrap;
-    gap: 0.25rem;
+    gap: 4px;
   }
   .topbar-actions > * { flex-shrink: 0; }
   .topbar-actions :deep(.mw-btn__label) { white-space: nowrap; }

@@ -406,7 +406,7 @@ it("export goes through the host transport download with the revision id", async
   await flushPromises();
   expect(mocks.download).toHaveBeenCalledWith(
     `/api/surveys/${id}/export?revisionId=${revision}`,
-    "survey.csv",
+    "survey_v1_raw.csv",
   );
   wrapper.unmount();
 });

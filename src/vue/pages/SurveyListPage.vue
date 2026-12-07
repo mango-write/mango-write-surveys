@@ -22,7 +22,9 @@ import { useSurveysHost, type SurveysCopilotHandlers } from "../host.js";
 import { useSurveysNotify } from "../notify.js";
 import { useSurveysApi } from "../api.js";
 import { setAiCreatedSurveyHandoff } from "../lib/ai-created-handoff.js";
+import { formatSurveyDate } from "../lib/dataset.js";
 import SurveyCreateStart from "../components/SurveyCreateStart.vue";
+import SurveyAiFillIntroCard from "../components/SurveyAiFillIntroCard.vue";
 import SurveyTemplatePicker from "../components/SurveyTemplatePicker.vue";
 import type { SurveyTemplate } from "../lib/templates.js";
 
@@ -38,6 +40,7 @@ const error = ref("");
 const search = ref("");
 const statusFilter = ref<"all" | SurveyStatus>("all");
 const createOpen = ref(false);
+const createError = ref("");
 const newTitle = ref("");
 const templateOpen = ref(false);
 const templateBusy = ref(false);
@@ -104,13 +107,21 @@ onBeforeUnmount(() => {
   host.copilot?.releasePageState(copilotOwner);
 });
 
-const statusOptions = computed(() => [
-  { value: "all" as const, label: t("surveys.filterAll") },
-  { value: "draft" as const, label: t("surveys.status.draft") },
-  { value: "published" as const, label: t("surveys.status.published") },
-  { value: "paused" as const, label: t("surveys.status.paused") },
-  { value: "closed" as const, label: t("surveys.status.closed") },
-]);
+const statusOptions = computed(() => {
+  const counts = {
+    all: items.value.length,
+    draft: 0,
+    published: 0,
+    paused: 0,
+    closed: 0,
+  };
+  for (const item of items.value) counts[item.status] += 1;
+  return (["all", "draft", "published", "paused", "closed"] as const).map((value) => {
+    const base = value === "all" ? t("surveys.filterAll") : t(`surveys.status.${value}`);
+    const count = counts[value];
+    return { value, label: count > 0 ? `${base} (${count})` : base };
+  });
+});
 
 const filtered = computed(() => {
   const term = search.value.trim().toLocaleLowerCase();
@@ -164,14 +175,14 @@ async function reconcileOnActivated() {
 async function create() {
   if (busy.value) return;
   busy.value = true;
-  error.value = "";
+  createError.value = "";
   try {
     const next = await surveysApi.create(newTitle.value.trim());
     createOpen.value = false;
     newTitle.value = "";
     host.navigate({ name: "surveys.detail", surveyId: next.id });
   } catch {
-    error.value = errorMessage();
+    createError.value = errorMessage();
   } finally {
     busy.value = false;
   }
@@ -210,7 +221,7 @@ function openSurvey(id: string) {
 onMounted(load);
 </script>
 <template>
-  <main class="tw:flex tw:h-full tw:min-h-0 tw:flex-col">
+  <section class="tw:flex tw:h-full tw:min-h-0 tw:flex-col">
     <SurveyPageHeader :title="t('surveys.heading')">
       <template #icon><ClipboardList :size="16" /></template>
     </SurveyPageHeader>
@@ -222,10 +233,11 @@ onMounted(load);
         v-if="items.length"
         variant="compact"
         @pick-template="templateOpen = true"
-        @create-blank="createOpen = true"
+        @create-blank="createError = ''; createOpen = true"
       />
-      <div class="mw-toolbar tw:flex tw:flex-wrap tw:items-center tw:gap-1.5">
-        <IconField class="tw:w-60">
+      <SurveyAiFillIntroCard v-if="items.length" />
+      <div v-if="items.length" class="mw-toolbar tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+        <IconField class="tw:min-w-52 tw:flex-1 tw:max-w-64">
           <InputIcon><Search /></InputIcon>
           <InputText
             v-model="search"
@@ -274,11 +286,14 @@ onMounted(load);
         @retry="load"
       >
         <template #empty-action>
-          <SurveyCreateStart
-            variant="hero"
-            @pick-template="templateOpen = true"
-            @create-blank="createOpen = true"
-          />
+          <div class="tw:flex tw:w-full tw:flex-col tw:gap-4">
+            <SurveyCreateStart
+              variant="hero"
+              @pick-template="templateOpen = true"
+              @create-blank="createError = ''; createOpen = true"
+            />
+            <SurveyAiFillIntroCard />
+          </div>
         </template>
         <p
           v-if="items.length && !filtered.length"
@@ -301,7 +316,7 @@ onMounted(load);
               </strong>
               <p class="tw:m-0 tw:mt-1.5 tw:text-[11px] tw:text-faint tw:tabular-nums">
                 {{ t("surveys.responsesCount", { n: item.completedCount }) }} ·
-                {{ new Date(item.updatedAt).toLocaleDateString() }}
+                {{ formatSurveyDate(item.updatedAt) }}
               </p>
             </div>
             <Tag
@@ -314,7 +329,7 @@ onMounted(load);
       </AsyncSlot>
     </div>
     </div>
-  </main>
+  </section>
   <Dialog
     v-model:visible="createOpen"
     modal
@@ -331,6 +346,9 @@ onMounted(load);
         @keyup.enter="newTitle.trim() && create()"
       />
     </label>
+    <Message v-if="createError" severity="error" :closable="false" class="tw:mt-3">
+      {{ createError }}
+    </Message>
     <template #footer>
       <Button
         :label="t('surveys.cancel')"

@@ -99,6 +99,30 @@ export function useSurveyReviewSession(options: SurveyReviewSessionOptions) {
     }
   }
 
+  async function discardAll(): Promise<void> {
+    const current = report.value;
+    if (!current || !current.findings.length || applying.value || !options.canWrite()) return;
+    applying.value = true;
+    let latest: SurveyDetail | null = null;
+    try {
+      const ids = current.findings.map((item) => item.id);
+      for (const findingId of ids) {
+        if (latest && (!latest.review || !latest.review.findings.some((item) => item.id === findingId))) {
+          break;
+        }
+        latest = await options.api.dismissReviewFinding(options.surveyId(), findingId);
+      }
+    } catch {
+      options.notify.warn(options.t("surveys.assistant.requestFailed"));
+    } finally {
+      if (latest) {
+        options.onDismiss(latest);
+        if (report.value === current) report.value = latest.review ?? null;
+      }
+      applying.value = false;
+    }
+  }
+
   async function request(): Promise<void> {
     if (busy.value || !options.canWrite()) return;
     busy.value = true;
@@ -164,5 +188,5 @@ export function useSurveyReviewSession(options: SurveyReviewSessionOptions) {
     }
   }
 
-  return { report, busy, applying, plan, addedQuestions, stale, receive, discard, discardFinding, request, applyFinding, applyPlan };
+  return { report, busy, applying, plan, addedQuestions, stale, receive, discard, discardFinding, discardAll, request, applyFinding, applyPlan };
 }

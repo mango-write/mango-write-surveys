@@ -16,6 +16,21 @@ export interface SurveysResearchContext {
   canWrite: boolean;
   /** 答卷列表里标记的样本排除，研究配方原样承接。 */
   exclusions: SurveySampleExclusion[];
+  /** 从数据页「去分析」跳转时预选的变量 id（可选）。 */
+  focusVariableId?: string;
+  /** 当前选中的 AI 模拟填写批次 id（空/null = 真实回收答卷）。 */
+  syntheticBatchId?: string | null;
+  syntheticBatchName?: string | null;
+}
+
+/** 宿主可选注入的样本清洗持久化端口（主站走 /api/research-data/exclusions，独立站可省略）。 */
+export interface SurveysExclusionsPort {
+  list(surveyId: string, revisionId: string): Promise<SurveySampleExclusion[]>;
+  replace(
+    surveyId: string,
+    revisionId: string,
+    exclusions: SurveySampleExclusion[],
+  ): Promise<SurveySampleExclusion[]>;
 }
 
 /** 宿主研究面板接收 context；select-revision 回传版本定位，
@@ -30,7 +45,15 @@ export const SurveysResearchPanelKey: InjectionKey<Component> = Symbol(
   "surveys-research-panel",
 );
 
+export const SurveysExclusionsPortKey: InjectionKey<SurveysExclusionsPort> = Symbol(
+  "surveys-exclusions-port",
+);
+
 /** 取宿主注入的研究面板；缺省返回 null（独立站没有研究分析，数据段不出挂载点）。 */
 export function useSurveysResearchPanel(): Component | null {
   return inject(SurveysResearchPanelKey, null);
+}
+
+export function useSurveysExclusionsPort(): SurveysExclusionsPort | null {
+  return inject(SurveysExclusionsPortKey, null);
 }

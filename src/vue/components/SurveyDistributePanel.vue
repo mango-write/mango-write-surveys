@@ -4,10 +4,11 @@
 // 进自动保存（与 definition 同一 PATCH、同一乐观锁），这里不另开写路径。
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { Copy } from "lucide-vue-next";
+import { Copy, Download, ExternalLink } from "lucide-vue-next";
 import Button from "@mango-write/ui-vue/components/Button";
 import InputText from "@mango-write/ui-vue/components/InputText";
 import InputNumber from "@mango-write/ui-vue/components/InputNumber";
+import Message from "@mango-write/ui-vue/components/Message";
 import ProgressBar from "@mango-write/ui-vue/components/ProgressBar";
 import Tag from "@mango-write/ui-vue/components/Tag";
 
@@ -68,8 +69,36 @@ async function copyLink() {
     notify.warn(t("surveys.copyLinkFailed"));
   }
 }
-function onLimitChange(value: number | null) {
-  emit("update:responseLimit", value ?? 1);
+function downloadQr() {
+  if (!qr.value) return;
+  const link = document.createElement("a");
+  link.href = qr.value;
+  link.download = `survey-${props.slug}-qr.png`;
+  link.click();
+}
+const minLimit = computed(() => Math.max(1, props.completedCount));
+const draftLimit = ref<number | null>(props.responseLimit);
+watch(
+  () => props.responseLimit,
+  (next) => {
+    draftLimit.value = next;
+  },
+);
+function onLimitInput(value: number | null) {
+  draftLimit.value = value;
+}
+function commitLimit() {
+  if (!props.canWrite || props.busy) return;
+  const raw = draftLimit.value;
+  if (raw === null || !Number.isFinite(raw)) {
+    draftLimit.value = props.responseLimit;
+    return;
+  }
+  const clamped = Math.min(10000, Math.max(minLimit.value, Math.trunc(raw)));
+  draftLimit.value = clamped;
+  if (clamped !== props.responseLimit) {
+    emit("update:responseLimit", clamped);
+  }
 }
 </script>
 <template>
@@ -84,9 +113,36 @@ function onLimitChange(value: number | null) {
         <div class="share-row">
           <InputText :model-value="shareUrl" readonly fluid :aria-label="t('surveys.publicLink')" />
           <Button :label="t('surveys.copyLink')" :icon="Copy" @click="copyLink" />
+          <Button
+            as="a"
+            :href="shareUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            severity="secondary"
+            variant="outlined"
+            :icon="ExternalLink"
+            :aria-label="t('surveys.openPublicLink')"
+            v-tooltip.bottom="t('surveys.openPublicLink')"
+          />
         </div>
+        <Message
+          v-if="status !== 'published' || remainingCount === 0"
+          severity="warn"
+          :closable="false"
+        >
+          {{ remainingCount === 0 && status === 'published' ? t('surveys.quotaFullLanding') : t('surveys.shareInactiveWarning') }}
+        </Message>
       </div>
-      <img v-if="qr" class="share-qr" :src="qr" :alt="t('surveys.qr')" />
+      <div v-if="qr" class="share-qr-box mw-size-sm">
+        <img class="share-qr" :src="qr" :alt="t('surveys.qr')" />
+        <Button
+          severity="secondary"
+          variant="text"
+          :icon="Download"
+          :label="t('surveys.downloadQr')"
+          @click="downloadQr"
+        />
+      </div>
     </section>
 
     <section class="distribute-metrics" :aria-label="t('surveys.collectProgress')">
@@ -123,14 +179,16 @@ function onLimitChange(value: number | null) {
         </label>
         <InputNumber
           input-id="survey-response-limit"
-          :model-value="responseLimit"
+          :model-value="draftLimit"
           fluid
-          :min="1"
+          :min="minLimit"
           :max="10000"
           :step="1"
           :disabled="!canWrite || busy"
           :aria-label="t('surveys.responseLimit')"
-          @update:model-value="onLimitChange"
+          @update:model-value="onLimitInput"
+          @blur="commitLimit"
+          @keyup.enter="commitLimit"
         />
       </div>
     </section>
@@ -138,8 +196,6 @@ function onLimitChange(value: number | null) {
     <section class="distribute-card">
       <header class="distribute-heading">
         <h2>{{ t("surveys.collectStatus") }}</h2>
-        <Tag :value="t(`surveys.status.${status}`)"
-          :severity="status === 'published' ? 'success' : status === 'paused' ? 'warn' : 'secondary'" />
       </header>
       <SurveyStatusActions
         layout="cards"
@@ -202,6 +258,12 @@ function onLimitChange(value: number | null) {
 }
 .share-row :deep(input) {
   text-overflow: ellipsis;
+}
+.share-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 .share-qr {
   width: 128px;
@@ -281,7 +343,13 @@ function onLimitChange(value: number | null) {
 @media (max-width: 767.98px) {
   .distribute-card { padding: 16px; }
   .distribute-card--share { grid-template-columns: 1fr; }
-  .share-qr { justify-self: center; }
+  .share-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.share-qr { justify-self: center; }
   .share-row { grid-template-columns: 1fr; }
   .distribute-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric:last-child { grid-column: 1 / -1; }

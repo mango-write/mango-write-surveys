@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { BarChart3 } from "lucide-vue-next";
+import { ArrowUpRight, BarChart3 } from "lucide-vue-next";
 import Button from "@mango-write/ui-vue/components/Button";
-import type { SurveyDataset } from "../lib/dataset.js";
+import Message from "@mango-write/ui-vue/components/Message";
+import {
+  formatDurationSeconds,
+  type SurveyDataset,
+  type SurveySampleExclusion,
+} from "../lib/dataset.js";
 import {
   summarizeDataset,
   type ChoiceSummary,
@@ -26,9 +31,79 @@ const MATRIX_TEXT_VISIBLE = 5;
 const props = defineProps<{
   dataset: SurveyDataset;
   revisionNumber: number | null;
+  exclusions?: SurveySampleExclusion[];
+  startedCount?: number;
+  canAnalyze?: boolean;
+  isSynthetic?: boolean;
+}>();
+const emit = defineEmits<{
+  "inspect-responses": [];
+  "analyze-variable": [variableId: string];
 }>();
 const { locale, t } = useI18n();
 const expanded = ref(new Set<string>());
+const excludedSet = computed(
+  () => new Set((props.exclusions ?? []).map((item) => item.responseId)),
+);
+const activeDataset = computed<SurveyDataset>(() => {
+  if (!excludedSet.value.size) return props.dataset;
+  const rows = props.dataset.rows.filter((row) => !excludedSet.value.has(row.responseId));
+  return { ...props.dataset, rows, responseCount: rows.length };
+});
+const qualityStats = computed(() => {
+  const total = props.dataset.responseCount;
+  const excluded = excludedSet.value.size;
+  const valid = Math.max(0, total - excluded);
+  const validRate = total > 0 ? Math.round((valid / total) * 100) : 0;
+  const durations = props.isSynthetic
+    ? []
+    : activeDataset.value.rows
+        .map((row) => row.durationMs)
+        .filter((ms): ms is number => typeof ms === "number" && Number.isFinite(ms))
+        .sort((a, b) => a - b);
+  const mid = Math.floor(durations.length / 2);
+  const medianMs = durations.length
+    ? durations.length % 2 === 1
+      ? durations[mid]
+      : (durations[mid - 1]! + durations[mid]!) / 2
+    : undefined;
+  const questionCount = Object.keys(props.dataset.questionTypes ?? {}).length || props.dataset.variables.length;
+  const fastCount =
+    !props.isSynthetic && questionCount >= 5
+      ? activeDataset.value.rows.filter(
+          (row) => typeof row.durationMs === "number" && row.durationMs < 15_000,
+        ).length
+      : 0;
+  const ordinalVars = props.dataset.variables.filter((v) => v.kind === "ordinal");
+  const straightlineCount =
+    ordinalVars.length >= 3
+      ? activeDataset.value.rows.filter((row) => {
+          const vals = ordinalVars
+            .map((v) => row.values[v.id])
+            .filter((v): v is number => typeof v === "number");
+          return vals.length >= 3 && new Set(vals).size === 1;
+        }).length
+      : 0;
+  return {
+    total,
+    valid,
+    excluded,
+    completionRate: validRate,
+    medianDuration: formatDurationSeconds(medianMs),
+    fastCount,
+    straightlineCount,
+  };
+});
+function analyzableVariableId(summary: QuestionSummary): string | null {
+  if (summary.view === "text" || summary.view === "date") return null;
+  const match = props.dataset.variables.find(
+    (v) =>
+      (v.id === summary.questionId || v.id.startsWith(`${summary.questionId}.`)) &&
+      v.kind !== "text" &&
+      v.kind !== "date",
+  );
+  return match?.id ?? null;
+}
 function toggleExpanded(questionId: string) {
   const next = new Set(expanded.value);
   if (!next.delete(questionId)) next.add(questionId);
@@ -49,7 +124,7 @@ interface CardModel {
   wide: boolean;
 }
 const cards = computed<CardModel[]>(() =>
-  summarizeDataset(props.dataset).map((summary) => {
+  summarizeDataset(activeDataset.value).map((summary) => {
     const entries = summary.view === "text" || summary.view === "date" ? summary.entries : [];
     const expandable = entries.length > TEXT_DEFAULT_VISIBLE;
     const open = expanded.value.has(summary.questionId);
@@ -115,6 +190,62 @@ function truncate(text: string): string {
       <p class="tw:text-sm">{{ t("surveys.summary.emptyHint") }}</p>
     </div>
     <template v-else>
+      <dl class="quality-strip">
+        <div class="quality-kpi">
+          <dt>{{ t("surveys.quality.totalResponses") }}</dt>
+          <dd>{{ qualityStats.total }}</dd>
+        </div>
+        <div class="quality-kpi">
+          <dt>{{ t("surveys.quality.validResponses") }}</dt>
+          <dd>{{ qualityStats.valid }}</dd>
+        </div>
+        <div class="quality-kpi">
+          <dt>{{ t("surveys.quality.completionRate") }}</dt>
+          <dd>{{ qualityStats.completionRate }}%</dd>
+        </div>
+        <div class="quality-kpi">
+          <dt>{{ t("surveys.quality.medianDuration") }}</dt>
+          <dd>{{ qualityStats.medianDuration }}</dd>
+        </div>
+      </dl>
+      <Message v-if="qualityStats.excluded > 0" severity="info" :closable="false">
+        {{
+          t("surveys.quality.activeSampleHint", {
+            valid: qualityStats.valid,
+            total: qualityStats.total,
+            excluded: qualityStats.excluded,
+          })
+        }}
+      </Message>
+      <Message
+        v-if="qualityStats.fastCount > 0 || qualityStats.straightlineCount > 0"
+        severity="warn"
+        :closable="false"
+      >
+        <div class="quality-alert">
+          <span>
+            {{
+              [
+                qualityStats.fastCount > 0
+                  ? t("surveys.quality.alertFast", { n: qualityStats.fastCount })
+                  : "",
+                qualityStats.straightlineCount > 0
+                  ? t("surveys.quality.alertStraightline", { n: qualityStats.straightlineCount })
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ")
+            }}
+          </span>
+          <Button
+            :label="t('surveys.quality.goInspect')"
+            text
+            severity="warn"
+            @click="emit('inspect-responses')"
+          />
+        </div>
+      </Message>
+      <div class="summary-grid">
       <article
         v-for="card in cards"
         :id="`survey-summary-${card.summary.questionId}`"
@@ -130,15 +261,25 @@ function truncate(text: string): string {
               <span v-if="card.summary.inferred" class="summary-kind summary-kind--inferred">
                 {{ t("surveys.summary.inferredShape") }}
               </span>
-              <span>{{ t("surveys.summary.answered", { n: card.summary.answered, total: dataset.responseCount }) }}</span>
+              <span>{{ t("surveys.summary.answered", { n: card.summary.answered, total: activeDataset.responseCount }) }}</span>
               <span v-if="card.summary.unanswered" class="summary-missing">
                 {{ t("surveys.summary.missingOnly", { n: card.summary.unanswered }) }}
               </span>
             </div>
           </div>
-          <div v-if="metric(card)" class="summary-metric">
-            <strong>{{ metric(card)!.value }}</strong>
-            <span>{{ metric(card)!.label }}</span>
+          <div class="summary-head-right mw-size-sm">
+            <div v-if="metric(card)" class="summary-metric">
+              <strong>{{ metric(card)!.value }}</strong>
+              <span>{{ metric(card)!.label }}</span>
+            </div>
+            <Button
+              v-if="canAnalyze && analyzableVariableId(card.summary)"
+              :label="t('surveys.quality.analyzeVariable')"
+              :icon="ArrowUpRight"
+              text
+              severity="secondary"
+              @click="emit('analyze-variable', analyzableVariableId(card.summary)!)"
+            />
           </div>
         </header>
 
@@ -231,17 +372,27 @@ function truncate(text: string): string {
           </div>
         </template>
       </article>
+      </div>
     </template>
   </section>
 </template>
 
 <style scoped>
 .response-summary {
-  columns: 2 24rem;
-  column-gap: 20px;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
 }
 .summary-empty {
-  column-span: all;
   display: grid;
   justify-items: center;
   gap: 8px;
@@ -253,11 +404,10 @@ function truncate(text: string): string {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 24px;
+  gap: 16px;
   min-width: 0;
-  margin: 0 0 20px;
-  break-inside: avoid;
-  padding: var(--layout-card-padding-lg);
+  margin: 0;
+  padding: 18px 20px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   background: var(--color-surface-base);
@@ -268,16 +418,18 @@ function truncate(text: string): string {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
 }
 .summary-heading {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 .summary-title {
   margin: 0;
-  font-size: var(--font-size-title-sm);
+  font-size: var(--font-size-body);
+  font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -297,12 +449,12 @@ function truncate(text: string): string {
   display: grid;
   justify-items: end;
   gap: 2px;
-  padding-left: 16px;
+  padding-left: 12px;
   border-left: 1px solid var(--color-border-subtle);
 }
 .summary-metric strong {
   color: var(--color-text-primary);
-  font-size: 1.65rem;
+  font-size: 1.35rem;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
@@ -409,12 +561,61 @@ function truncate(text: string): string {
 .matrix-row-group:first-of-type { padding-top: 0; border-top: 0; }
 .matrix-row-label { margin: 0; font-size: var(--font-size-body-sm); overflow-wrap: anywhere; }
 .text-entries--compact { font-size: var(--font-size-body-sm); }
-.summary-card.is-wide { column-span: all; }
+.summary-card.is-wide { grid-column: 1 / -1; }
+.quality-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.quality-kpi {
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-base);
+}
+.quality-kpi dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+.quality-kpi dd {
+  margin: 6px 0 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quality-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.summary-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+@container (max-width: 720px) {
+  .summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quality-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 767.98px) {
+  .summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .quality-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-card { padding: 16px; }
-  .summary-head { gap: 12px; }
-  .summary-metric { padding-left: 12px; }
-  .summary-metric strong { font-size: 1.4rem; }
+  .summary-head { gap: 10px; }
+  .summary-metric { padding-left: 10px; }
+  .summary-metric strong { font-size: 1.25rem; }
   .nps-segments { grid-template-columns: 1fr; }
 }
 </style>

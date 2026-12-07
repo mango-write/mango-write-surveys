@@ -118,7 +118,7 @@ const spec = computed<ResearchChartSpec | null>(() => {
     id: "text-word-cloud",
     title: titleText,
     description: t("surveys.summary.wordCloudHint"),
-    height: chartStyle.value.showHeader ? 320 : 280,
+    height: chartStyle.value.showHeader ? 240 : 210,
     option,
   };
 });

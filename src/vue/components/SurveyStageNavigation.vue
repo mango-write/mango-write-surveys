@@ -21,7 +21,7 @@ const emit = defineEmits<{ select: [id: string] }>();
       />
     </header>
     <section v-for="group in model.groups" :key="group.id" class="stage-navigation__group">
-      <h3 v-if="group.label">{{ group.label }}</h3>
+      <h3 v-if="group.label && (model.groups.length > 1 || group.label !== model.title)">{{ group.label }}</h3>
       <button
         v-for="item in group.items"
         :key="item.id"

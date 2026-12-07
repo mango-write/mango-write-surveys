@@ -354,4 +354,22 @@ describe("useSurveyReviewSession request", () => {
     expect(prompts).toEqual(["surveys.assistant.reviewRequest"]);
     expect(copilot.focusComposer).toHaveBeenCalled();
   });
+
+  it("discardAll 逐条忽略全部建议并清空报告；中途失败仍保留已同步服务端态", async () => {
+    const { session, api, warns } = makeHarness();
+    session.receive(report({ findings: [F1, F2] }));
+    await session.discardAll();
+    expect(api.dismissReviewFinding).toHaveBeenCalledTimes(2);
+    expect(session.report.value).toBeNull();
+    expect(warns).toHaveLength(0);
+
+    api.dismissReviewFinding.mockReset();
+    api.dismissReviewFinding
+      .mockResolvedValueOnce(detail(2, report({ findings: [F2] })))
+      .mockRejectedValueOnce(new SurveysApiError(500, "server", null));
+    session.receive(report({ operationId: "review-op-2", findings: [F1, F2] }));
+    await session.discardAll();
+    expect(session.report.value?.findings.map((item) => item.id)).toEqual(["f2"]);
+    expect(warns).toEqual(["surveys.assistant.requestFailed"]);
+  });
 });

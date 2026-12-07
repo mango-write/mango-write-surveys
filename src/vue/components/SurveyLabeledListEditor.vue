@@ -6,7 +6,7 @@ import { nextTick, ref, type ComponentPublicInstance } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "@mango-write/ui-vue/components/Button";
 import InputText from "@mango-write/ui-vue/components/InputText";
-import { Trash2 } from "lucide-vue-next";
+import { Plus, Trash2 } from "lucide-vue-next";
 
 import type { SurveyLabeledNode } from "../../contracts/index.js";
 import { isDefaultOptionLabel, uid } from "../lib/definition-ops.js";
@@ -28,6 +28,7 @@ const { t } = useI18n();
 const inputs = ref<HTMLInputElement[]>([]);
 const pendingAfter = ref<number | null>(null);
 const pendingInput = ref<HTMLInputElement | null>(null);
+const pendingComposing = ref(false);
 
 function onItemFocus(event: FocusEvent) {
   const input = event.target as HTMLInputElement;
@@ -44,11 +45,27 @@ function setLabel(itemId: string, value: string | undefined) {
 
 function addAfter(index: number) {
   if (props.items.length >= props.max) return;
+  pendingComposing.value = false;
   pendingAfter.value = index;
   void nextTick(() => pendingInput.value?.focus());
 }
 
+function appendItem() {
+  if (props.items.length >= props.max) return;
+  const nextIndex = props.items.length;
+  emit("change", [
+    ...props.items,
+    { id: uid(props.idPrefix), label: t(props.labelKey, { n: nextIndex + 1 }) },
+  ]);
+  void nextTick(() => {
+    const input = inputs.value[nextIndex];
+    input?.focus();
+    input?.select();
+  });
+}
+
 function commitPending(value: string | undefined) {
+  if (pendingComposing.value) return;
   const at = pendingAfter.value;
   if (at === null) return;
   const label = (value ?? "").trimStart();
@@ -61,6 +78,12 @@ function commitPending(value: string | undefined) {
   ];
   emit("change", next);
   void nextTick(() => inputs.value[at + 1]?.focus());
+}
+
+function onPendingCompositionEnd(event: CompositionEvent) {
+  pendingComposing.value = false;
+  const target = event.target as HTMLInputElement | null;
+  commitPending(target?.value);
 }
 
 function discardPending() {
@@ -88,6 +111,7 @@ function removeAt(index: number) {
 }
 
 function onItemKeydown(index: number, event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") {
     event.preventDefault();
     addAfter(index);
@@ -151,12 +175,24 @@ function inputRef(el: unknown, index: number) {
           maxlength="200"
           :aria-label="t(labelKey, { n: index + 2 })"
           @update:model-value="commitPending"
+          @compositionstart="pendingComposing = true"
+          @compositionend="onPendingCompositionEnd"
           @keydown="onPendingKeydown"
           @blur="pendingAfter = null"
         />
       </div>
     </template>
-    <small class="label-hint tw:text-muted">{{ t("surveys.labeledListHint", { min }) }}</small>
+    <div class="label-footer mw-size-sm">
+      <Button
+        v-if="items.length < max"
+        severity="secondary"
+        variant="text"
+        :icon="Plus"
+        :label="t('surveys.addLabeledItem')"
+        @click.stop="appendItem"
+      />
+      <small class="label-hint tw:text-muted">{{ t("surveys.labeledListHint", { min }) }}</small>
+    </div>
   </div>
 </template>
 <style scoped>
@@ -176,6 +212,13 @@ function inputRef(el: unknown, index: number) {
 }
 .label-input.opt-input--default:not(:focus) {
   color: var(--color-muted);
+}
+.label-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
 }
 .label-hint {
   font-size: 11.5px;

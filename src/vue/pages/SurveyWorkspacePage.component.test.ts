@@ -1267,7 +1267,7 @@ describe("SurveyWorkspacePage 发布确认与离开保护（issue #217）", () =
     wrapper.unmount();
   });
 
-  it("非 design 段点发布且落盘失败：给可见警示，不空点击也不进确认视图", async () => {
+  it("非 design 段隐藏设计期顶栏动作，design 段点发布且落盘失败给可见警示", async () => {
     mocks.get.mockResolvedValue(
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
@@ -1276,11 +1276,13 @@ describe("SurveyWorkspacePage 发布确认与离开保护（issue #217）", () =
     vi.useFakeTimers();
     await changeDefinition(wrapper);
     await segments(wrapper)[1]!.trigger("click");
-    await publishButton(wrapper).trigger("click");
+    expect(publishButton(wrapper)).toBeUndefined();
+    expect(wrapper.find(".distribute-stub").exists()).toBe(true);
+    await segments(wrapper)[0]!.trigger("click");
+    await publishButton(wrapper)!.trigger("click");
     await vi.advanceTimersByTimeAsync(100);
     expect(notifyWarn).toHaveBeenCalledWith(t("surveys.assistant.saveFirst"));
     expect(publishDialog(wrapper).exists()).toBe(false);
-    expect(wrapper.find(".distribute-stub").exists()).toBe(true);
   });
 
   it("确认视图：过期的未采纳 review 明确标为过期建议，不冒充当前事实", async () => {
@@ -1345,14 +1347,17 @@ describe("SurveyWorkspacePage 发布确认与离开保护（issue #217）", () =
     wrapper.unmount();
   });
 
-  it("客户端校验不过时发布按钮禁用", async () => {
+  it("客户端校验不过时点击发布直接定位报错而不弹确认窗", async () => {
     const broken = detail({ currentRevisionId: null });
     broken.definition = definition();
     broken.definition.pages.push({ id: "p2", title: "空页", questionIds: [] });
     mocks.get.mockResolvedValue(broken);
     const { wrapper } = await mountWorkspace();
     await flushPromises();
-    expect(publishButton(wrapper).attributes("disabled")).toBeDefined();
+    await publishButton(wrapper).trigger("click");
+    await flushPromises();
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(publishDialog(wrapper).exists()).toBe(false);
   });
 
   it("有未落盘修改时离开：先自动落盘，成功则不打扰", async () => {
@@ -1895,6 +1900,27 @@ describe("SurveyWorkspacePage AI 交付新鲜度（#223）", () => {
     wrapper.unmount();
   });
 
+  it("survey_edit 落地后在设计画布顶部展示 Propose 回顾条，点击撤销还原修改", async () => {
+    mocks.get.mockResolvedValue(detail({ currentRevisionId: null }));
+    mocks.save.mockResolvedValue(detail({ currentRevisionId: null }));
+    const { wrapper, copilotRegister } = await mountWorkspace("/u/surveys/s-1", "outline", { copilot: true });
+    vi.useFakeTimers();
+    const handlers = await deliveryHandlers(copilotRegister!);
+    await handlers.onSurveyDeliveryFrame(editDelivery(2));
+    await flushPromises();
+
+    expect(wrapper.find(".propose-bar--edit").exists()).toBe(true);
+    expect(wrapper.text()).toContain(t("surveys.propose.appliedEdit", { n: 1 }));
+
+    await wrapper.findAll("button").find((button) => button.text() === t("surveys.propose.undoEdit"))!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".propose-bar--edit").exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(mocks.save.mock.calls[0]![2]).toEqual(definition());
+    wrapper.unmount();
+  });
+
   it("横幅确认「仍要应用」后重放；「丢弃」则清空不落库", async () => {
     mocks.save.mockResolvedValue(detail({ currentRevisionId: null }));
     const { wrapper, copilotRegister } = await mountWorkspace(
@@ -2273,7 +2299,7 @@ describe("SurveyWorkspacePage 导航收敛与 surface 呈现（issue #224 M2）"
     expect(presentation.title).toBe(t("surveys.copilot.surfaceTitle"));
     expect(presentation.composerPlaceholder).toBe(t("surveys.copilot.surfacePlaceholder"));
     expect(presentation.actions).toHaveLength(1);
-    expect(presentation.actions[0]).toMatchObject({ id: "survey-review", primary: true });
+    expect(presentation.actions[0]).toMatchObject({ id: "survey-review", primary: false });
     expect(wrapper.findAll("button").filter((b) => b.text() === t("surveys.assistant.review"))).toHaveLength(0);
     await presentation.actions[0]!.run?.();
     await flushPromises();

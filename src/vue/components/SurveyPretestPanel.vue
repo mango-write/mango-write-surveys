@@ -341,6 +341,11 @@ function save() {
 .pretest-ai { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-3); }
 .manual-pretest { display: grid; gap: var(--layout-card-padding); }
 .manual-pretest > summary { cursor: pointer; padding-block: var(--space-2); }
+.pretest-invite {
+  display: grid;
+  gap: 0.65rem;
+  justify-items: start;
+}
 .pretest-guide,
 .pretest-meta,
 .pretest-entries {

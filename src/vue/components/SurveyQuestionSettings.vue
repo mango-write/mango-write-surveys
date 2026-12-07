@@ -86,8 +86,11 @@ function setMaxLength(value: number | null) {
   emit("change", next);
 }
 function setNumberBound(bound: "min" | "max", value: number | null) {
-  if (props.question.type !== "number" || value === null) return;
-  emit("change", { ...props.question, [bound]: value });
+  if (props.question.type !== "number") return;
+  const next = { ...props.question };
+  if (value === null) delete next[bound];
+  else next[bound] = value;
+  emit("change", next);
 }
 function setScaleBound(bound: "min" | "max", value: number | null) {
   if (props.question.type !== "scale" || value === null) return;
@@ -210,6 +213,7 @@ function dateBoundary(value: string | undefined): Date | undefined {
               <InputNumber
                 :model-value="question.min ?? null"
                 :use-grouping="false"
+                :show-clear="question.type === 'number'"
                 fluid
                 :aria-label="t('surveys.minimum')"
                 @update:model-value="question.type === 'number' ? setNumberBound('min', $event) : setScaleBound('min', $event)"
@@ -220,6 +224,7 @@ function dateBoundary(value: string | undefined): Date | undefined {
               <InputNumber
                 :model-value="question.max ?? null"
                 :use-grouping="false"
+                :show-clear="question.type === 'number'"
                 fluid
                 :aria-label="t('surveys.maximum')"
                 @update:model-value="question.type === 'number' ? setNumberBound('max', $event) : setScaleBound('max', $event)"
