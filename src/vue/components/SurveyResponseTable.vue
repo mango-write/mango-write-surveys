@@ -18,6 +18,7 @@ import {
   type SurveyDatasetValue,
   type SurveySampleExclusion,
 } from "../lib/dataset.js";
+import { detectRowQualityFlags } from "../lib/quality.js";
 
 const props = defineProps<{
   dataset: SurveyDataset;
@@ -25,13 +26,20 @@ const props = defineProps<{
   canWrite: boolean;
   isSynthetic?: boolean;
   initialFilter?: "all" | "flagged" | "valid" | "excluded";
+  missingQuestionFilter?: { questionId: string; title: string } | null;
+  subsetFilter?: { label: string; responseIds: string[] } | null;
 }>();
 const emit = defineEmits<{
   "update:exclusions": [items: SurveySampleExclusion[]];
   "consume-initial-filter": [];
+  "clear-missing-filter": [];
+  "clear-subset-filter": [];
+  "back-to-question": [questionId: string];
+  "back-to-summary": [];
 }>();
 const { t } = useI18n();
 const search = ref("");
+const first = ref(0);
 const quickFilter = ref<"all" | "flagged" | "valid" | "excluded">(props.initialFilter ?? "all");
 watch(
   () => props.initialFilter,
@@ -48,39 +56,24 @@ const selectedRows = ref<SurveyDatasetRow[]>([]);
 const excludeOpen = ref(false);
 const excludeTargets = ref<SurveyDatasetRow[]>([]);
 const reason = ref("");
-const first = ref(0);
 const rowsPerPage = 20;
 const detailRow = ref<SurveyDatasetRow | null>(null);
 
 const recordNumbers = computed(
   () => new Map(props.dataset.rows.map((row, index) => [row.responseId, index + 1])),
 );
-const ordinalVariables = computed(() =>
-  props.dataset.variables.filter((v) => v.kind === "ordinal"),
-);
-const questionCount = computed(
-  () => Object.keys(props.dataset.questionTypes ?? {}).length || props.dataset.variables.length,
-);
 
 function qualityFlags(row: SurveyDatasetRow): string[] {
-  const flags: string[] = [];
-  if (
-    !props.isSynthetic &&
-    questionCount.value >= 5 &&
-    typeof row.durationMs === "number" &&
-    row.durationMs < 15_000
-  ) {
-    flags.push(t("surveys.quality.flagFast"));
-  }
-  if (ordinalVariables.value.length >= 3) {
-    const vals = ordinalVariables.value
-      .map((v) => row.values[v.id])
-      .filter((v): v is number => typeof v === "number");
-    if (vals.length >= 3 && new Set(vals).size === 1) {
-      flags.push(t("surveys.quality.flagStraightline"));
-    }
-  }
-  return flags;
+  return detectRowQualityFlags(props.dataset, row, Boolean(props.isSynthetic)).map((flag) =>
+    t(flag === "fast" ? "surveys.quality.flagFast" : "surveys.quality.flagStraightline"),
+  );
+}
+function autoFlagReason(row: SurveyDatasetRow): string {
+  return detectRowQualityFlags(props.dataset, row, Boolean(props.isSynthetic))
+    .map((flag) =>
+      t(flag === "fast" ? "surveys.quality.reasonPresets.fast" : "surveys.quality.reasonPresets.straightline"),
+    )
+    .join(" / ");
 }
 
 const flagsByRow = computed(
@@ -123,10 +116,41 @@ watch(
   },
 );
 
+const missingFilterVars = computed(() => {
+  const filter = props.missingQuestionFilter;
+  if (!filter) return [];
+  return props.dataset.variables.filter(
+    (v) => v.id === filter.questionId || v.id.startsWith(`${filter.questionId}.`),
+  );
+});
+
+function isRowUnansweredForFilter(row: SurveyDatasetRow): boolean {
+  const vars = missingFilterVars.value;
+  if (!vars.length) return false;
+  if (vars.every((v) => row.missing[v.id] === "not_displayed")) return false;
+  return vars.every((v) => {
+    if (row.missing[v.id] === "not_displayed") return true;
+    if (row.missing[v.id] === "unanswered") return true;
+    const val = row.values[v.id];
+    if (val === undefined || val === null) return true;
+    if (Array.isArray(val)) return val.length === 0;
+    if (typeof val === "string") return val.trim().length === 0;
+    return false;
+  });
+}
+
+const subsetIdSet = computed(() =>
+  props.subsetFilter ? new Set(props.subsetFilter.responseIds) : null,
+);
+
 const tableRows = computed(() =>
   searchMatchedRows.value.filter((row) => {
     const isExcluded = !!exclusion(row.responseId);
     const hasFlags = (flagsByRow.value.get(row.responseId)?.length ?? 0) > 0;
+    if (subsetIdSet.value && !subsetIdSet.value.has(row.responseId)) return false;
+    if (props.missingQuestionFilter) {
+      if (isExcluded || !isRowUnansweredForFilter(row)) return false;
+    }
     if (quickFilter.value === "flagged" && !hasFlags) return false;
     if (quickFilter.value === "valid" && isExcluded) return false;
     if (quickFilter.value === "excluded" && !isExcluded) return false;
@@ -196,10 +220,24 @@ function restoreSelected() {
   );
   selectedRows.value = [];
 }
-function toggleRowExclusion(row: SurveyDatasetRow) {
+function excludeFlaggedInstant(targets: SurveyDatasetRow[]) {
+  if (!props.canWrite || !targets.length) return;
+  const next = [...props.exclusions];
+  for (const row of targets) {
+    if (!next.some((item) => item.responseId === row.responseId)) {
+      next.push({ responseId: row.responseId, reason: autoFlagReason(row) });
+    }
+  }
+  emit("update:exclusions", next);
+}
+function excludeSingleRow(row: SurveyDatasetRow) {
   if (!props.canWrite) return;
-  if (exclusion(row.responseId)) restore(row.responseId);
-  else openExcludeDialog([row]);
+  const autoReason = autoFlagReason(row);
+  if (autoReason) {
+    excludeFlaggedInstant([row]);
+    return;
+  }
+  openExcludeDialog([row]);
 }
 function rowClass(row: SurveyDatasetRow) {
   return [
@@ -226,23 +264,38 @@ defineExpose({ locateResponse });
 
 <template>
   <section class="response-table-view">
-    <div class="response-toolbar mw-toolbar">
-      <label class="response-search">
-        <Search class="response-search__icon" :size="15" aria-hidden="true" />
-        <InputText
-          v-model="search"
-          :placeholder="t('surveys.searchData')"
-          :aria-label="t('surveys.searchData')"
+    <!-- 单行等高工具条：勾选行时原地切换为批量操作，避免把表格往下推造成布局跳动。 -->
+    <div v-if="selectedRows.length" class="response-bar response-bar--selecting mw-toolbar mw-size-sm">
+      <div class="response-bar__left">
+        <span class="response-bar__selected">{{ t("surveys.selectedCount", { n: selectedRows.length }) }}</span>
+        <Button
+          :label="t('surveys.cancel')"
+          severity="secondary"
+          variant="text"
+          @click="selectedRows = []"
         />
-      </label>
-      <span class="response-count">
-        {{ t("surveys.responsesCount", { n: dataset.responseCount }) }}
-        <template v-if="exclusions.length">
-          · {{ t("surveys.excludedCount", { n: exclusions.length }) }}
-        </template>
-      </span>
+      </div>
+      <div class="selection-bar__actions">
+        <Button
+          v-if="selectedIncluded.length"
+          :label="t('surveys.excludeSelected', { n: selectedIncluded.length })"
+          :icon="FilterX"
+          severity="secondary"
+          :disabled="!canWrite"
+          @click="openExcludeDialog(selectedIncluded)"
+        />
+        <Button
+          v-if="selectedExcluded.length"
+          :label="t('surveys.quality.restoreSelected', { n: selectedExcluded.length })"
+          :icon="Undo2"
+          severity="secondary"
+          variant="outlined"
+          :disabled="!canWrite"
+          @click="restoreSelected"
+        />
+      </div>
     </div>
-    <div class="response-filters mw-size-sm">
+    <div v-else class="response-bar mw-toolbar mw-size-sm">
       <div class="response-filters__chips" role="group">
         <Button
           :label="t('surveys.quality.filterAll')"
@@ -268,40 +321,72 @@ defineExpose({ locateResponse });
           :label="t('surveys.quality.filterExcluded', { n: exclusions.length })"
           severity="secondary"
           :variant="quickFilter === 'excluded' ? undefined : 'text'"
+          v-tooltip.bottom="isSynthetic ? t('surveys.quality.syntheticExclusionVolatile') : null"
           @click="quickFilter = 'excluded'; first = 0"
         />
-      </div>
-      <Button
-        v-if="canWrite && unexcludedFlaggedRows.length"
-        :label="t('surveys.quality.excludeFlagged', { n: unexcludedFlaggedRows.length })"
-        :icon="FilterX"
-        severity="warn"
-        variant="outlined"
-        @click="openExcludeDialog(unexcludedFlaggedRows)"
-      />
-    </div>
-    <Message v-if="isSynthetic && exclusions.length" severity="info" :closable="false">
-      {{ t("surveys.quality.syntheticExclusionVolatile") }}
-    </Message>
-    <div v-if="selectedRows.length" class="selection-bar">
-      <span>{{ t("surveys.selectedCount", { n: selectedRows.length }) }}</span>
-      <div class="selection-bar__actions">
         <Button
-          v-if="selectedIncluded.length"
-          :label="t('surveys.excludeSelected', { n: selectedIncluded.length })"
+          v-if="canWrite && unexcludedFlaggedRows.length"
+          :label="t('surveys.quality.excludeFlagged', { n: unexcludedFlaggedRows.length })"
           :icon="FilterX"
+          severity="warn"
+          variant="outlined"
+          @click="excludeFlaggedInstant(unexcludedFlaggedRows)"
+        />
+      </div>
+      <label class="response-search">
+        <Search class="response-search__icon" :size="15" aria-hidden="true" />
+        <InputText
+          v-model="search"
+          :placeholder="t('surveys.searchData')"
+          :aria-label="t('surveys.searchData')"
+        />
+      </label>
+    </div>
+    <div v-if="subsetFilter" class="missing-filter-banner mw-size-sm" role="status">
+      <span>
+        {{
+          t("surveys.report.subsetFilterBanner", {
+            label: subsetFilter.label,
+            n: tableRows.length,
+          })
+        }}
+      </span>
+      <div class="missing-filter-banner__actions">
+        <Button
           severity="secondary"
-          :disabled="!canWrite"
-          @click="openExcludeDialog(selectedIncluded)"
+          variant="text"
+          :label="t('surveys.report.backToBoard')"
+          @click="emit('back-to-summary')"
         />
         <Button
-          v-if="selectedExcluded.length"
-          :label="t('surveys.quality.restoreSelected', { n: selectedExcluded.length })"
-          :icon="Undo2"
           severity="secondary"
-          variant="outlined"
-          :disabled="!canWrite"
-          @click="restoreSelected"
+          variant="text"
+          :label="t('surveys.report.clearFilter')"
+          @click="emit('clear-subset-filter')"
+        />
+      </div>
+    </div>
+    <div v-else-if="missingQuestionFilter" class="missing-filter-banner mw-size-sm" role="status">
+      <span>
+        {{
+          t("surveys.report.missingFilterBanner", {
+            title: missingQuestionFilter.title,
+            n: tableRows.length,
+          })
+        }}
+      </span>
+      <div class="missing-filter-banner__actions">
+        <Button
+          severity="secondary"
+          variant="text"
+          :label="t('surveys.report.backToQuestion')"
+          @click="emit('back-to-question', missingQuestionFilter.questionId)"
+        />
+        <Button
+          severity="secondary"
+          variant="text"
+          :label="t('surveys.report.clearFilter')"
+          @click="emit('clear-missing-filter')"
         />
       </div>
     </div>
@@ -332,24 +417,37 @@ defineExpose({ locateResponse });
       <Column :header="t('surveys.sampleState')" frozen>
         <template #body="{ data }">
           <div class="state-cell">
-            <button
-              type="button"
-              class="state-pill"
-              :class="{ 'is-excluded': !!exclusion(data.responseId) }"
-              :disabled="!canWrite"
-              :aria-label="exclusion(data.responseId) ? t('surveys.restoreSample') : t('surveys.quality.excludeThis')"
-              :title="exclusion(data.responseId)?.reason || t('surveys.quality.excludeThis')"
-              @click="toggleRowExclusion(data)"
-            >
-              {{ exclusion(data.responseId) ? t("surveys.excluded") : t("surveys.included") }}
-            </button>
-            <span
-              v-if="exclusion(data.responseId)?.reason"
-              class="state-reason"
-              :title="exclusion(data.responseId)?.reason"
-            >
-              {{ exclusion(data.responseId)?.reason }}
-            </span>
+            <template v-if="exclusion(data.responseId)">
+              <span class="state-badge state-badge--excluded">{{ t("surveys.excluded") }}</span>
+              <span
+                v-if="exclusion(data.responseId)?.reason"
+                class="state-reason"
+                :title="exclusion(data.responseId)?.reason"
+              >
+                {{ exclusion(data.responseId)?.reason }}
+              </span>
+              <button
+                v-if="canWrite"
+                type="button"
+                class="state-action"
+                :aria-label="t('surveys.restoreSample')"
+                @click="restore(data.responseId)"
+              >
+                {{ t("surveys.quality.restoreAction") }}
+              </button>
+            </template>
+            <template v-else>
+              <span class="state-badge state-badge--valid">{{ t("surveys.included") }}</span>
+              <button
+                v-if="canWrite"
+                type="button"
+                class="state-action"
+                :aria-label="t('surveys.quality.excludeThis')"
+                @click="excludeSingleRow(data)"
+              >
+                {{ t("surveys.quality.excludeAction") }}
+              </button>
+            </template>
           </div>
         </template>
       </Column>
@@ -502,6 +600,24 @@ defineExpose({ locateResponse });
   gap: 12px;
   min-width: 0;
 }
+.missing-filter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-soft);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-sm);
+}
+.missing-filter-banner__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .response-filters {
   display: flex;
   flex-wrap: wrap;
@@ -524,46 +640,47 @@ defineExpose({ locateResponse });
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.response-toolbar,
-.selection-bar,
+.response-bar,
+.response-bar__left,
 .selection-bar__actions,
 .exclusion-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
-.response-toolbar {
+.response-bar {
   justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 36px;
+}
+.response-bar--selecting {
+  padding: 0 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-base);
 }
 .response-search {
   position: relative;
   display: flex;
   align-items: center;
-  width: min(100%, 24rem);
+  width: min(100%, 16rem);
 }
 .response-search__icon {
   position: absolute;
   z-index: 1;
-  left: 12px;
+  left: 10px;
   pointer-events: none;
   color: var(--color-text-tertiary);
 }
 .response-search :deep(input) {
   width: 100%;
-  padding-left: 36px;
+  padding-left: 32px;
 }
-.response-count,
-.selection-bar span,
+.response-bar__selected,
 .exclusion-row span {
   color: var(--color-text-secondary);
   font-size: var(--font-size-body-sm);
-}
-.selection-bar {
-  justify-content: space-between;
-  padding: 12px 16px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-base);
+  font-variant-numeric: tabular-nums;
 }
 .record-link {
   display: inline-flex;
@@ -596,24 +713,30 @@ defineExpose({ locateResponse });
   font-size: var(--font-size-caption);
   color: var(--color-text-secondary);
 }
-.state-pill {
-  padding: 2px 10px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-base);
+.state-badge {
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.state-badge--valid {
   color: var(--color-success-600);
+}
+.state-badge--excluded {
+  color: var(--color-warning-700);
+}
+.state-action {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   white-space: nowrap;
   cursor: pointer;
 }
-.state-pill.is-excluded {
-  border-color: var(--color-warning-500);
-  background: var(--color-warning-surface);
-  color: var(--color-warning-700);
-}
-.state-pill:disabled {
-  cursor: default;
-  opacity: 0.7;
+.state-action:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
 }
 .col-header-truncate {
   display: inline-block;

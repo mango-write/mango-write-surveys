@@ -405,10 +405,6 @@ watch(slug, () => {
                   t("surveys.consent")
                 }}</span></label
               >
-              <!-- 未勾选时 Start 只置灰不够（走查反馈：看不出不可点），勾选框旁再给一句提示。 -->
-              <p v-if="!consent" class="consent-hint tw:text-muted">
-                {{ t("surveys.consentHint") }}
-              </p>
               <Message v-if="error" severity="error" :closable="false">{{
                 t(
                   errorCode === "session_expired"
@@ -431,6 +427,10 @@ watch(slug, () => {
                   @click="restart"
                 />
               </div>
+              <!-- 未勾选时 Start 只置灰不够：提示放按钮下方并保留槽位高度，勾选清空文案且不顶跳主按钮。 -->
+              <p class="consent-hint tw:text-muted" aria-live="polite">
+                {{ consent ? "" : t("surveys.consentHint") }}
+              </p>
             </template>
           </template>
           <template v-else>
@@ -674,6 +674,7 @@ h2 {
 .consent-hint {
   margin: -0.25rem 0 0;
   font-size: 0.85rem;
+  min-height: 1.4em;
 }
 .slot-invalid-text {
   margin: 8px 0 0;

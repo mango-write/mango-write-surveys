@@ -22,6 +22,7 @@ const props = defineProps<{
   design: SurveyResearchDesign | null;
   definition: SurveyDefinition;
   editable?: boolean;
+  layout?: "card" | "sidebar";
 }>();
 const emit = defineEmits<{
   "update-design": [next: SurveyResearchDesign];
@@ -229,8 +230,26 @@ function saveEditor() {
 }
 </script>
 <template>
-  <details class="design-summary">
-    <summary>
+  <component
+    :is="layout === 'sidebar' ? 'section' : 'details'"
+    class="design-summary"
+    :class="{ 'design-summary--sidebar': layout === 'sidebar' }"
+  >
+    <header v-if="layout === 'sidebar'" class="design-sidebar-head">
+      <span class="summary-title">{{ t("surveys.designSummary.title") }}</span>
+      <span v-if="usable" class="summary-state is-ok">{{ t("surveys.designSummary.ready") }}</span>
+      <span v-else class="summary-state">{{ t("surveys.designSummary.missing") }}</span>
+      <span v-if="editable" class="design-edit-btn mw-size-sm">
+        <Button
+          :icon="Pencil"
+          :label="t('surveys.designEditor.editButton')"
+          text
+          severity="secondary"
+          @click="openEditor"
+        />
+      </span>
+    </header>
+    <summary v-else>
       <ChevronRight :size="15" class="summary-chevron" aria-hidden="true" />
       <span class="summary-title">{{ t("surveys.designSummary.title") }}</span>
       <span v-if="usable" class="summary-state is-ok">{{ t("surveys.designSummary.ready") }}</span>
@@ -298,7 +317,7 @@ function saveEditor() {
         <p v-else>{{ t("surveys.sourceRecord.unknown", { id: source.sourceId }) }}</p>
       </div>
     </div>
-  </details>
+  </component>
   <Dialog
     v-model:visible="editorOpen"
     modal
@@ -423,6 +442,36 @@ function saveEditor() {
   box-shadow: var(--elevation-2-shadow);
   padding: 0.75rem 1rem;
   font-size: 0.85rem;
+}
+.design-summary--sidebar {
+  max-width: none;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 10px 12px 16px;
+  font-size: var(--font-size-body-sm);
+}
+.design-sidebar-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.design-summary--sidebar .design-rows {
+  margin-top: 10px;
+  gap: 12px;
+}
+.design-summary--sidebar .design-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+.design-summary--sidebar .design-row dt {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
 }
 .design-summary summary {
   display: flex;

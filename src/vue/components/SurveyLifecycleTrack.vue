@@ -28,7 +28,6 @@ function activate(segment: string) {
 
 const segments = [
   { id: "design", key: "surveys.stage.design" },
-  { id: "distribute", key: "surveys.stage.distribute" },
   { id: "data", key: "surveys.stage.data" },
   { id: "analysis", key: "surveys.stage.analysis" },
 ] as const;
@@ -67,14 +66,10 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
               class="segment-badge segment-badge--dirty"
               v-tooltip.top="t('surveys.dirtyBadge')"
             >{{ t("surveys.dirtyBadge") }}</span>
-            <span
-              v-else-if="segment.id === 'distribute' && hasRevision"
-              class="segment-badge"
-            >{{ statusText }}</span>
-            <span
-              v-else-if="segment.id === 'data' && hasRevision"
-              class="segment-badge segment-badge--count"
-            >{{ completedCount }}</span>
+            <template v-else-if="segment.id === 'data' && hasRevision">
+              <span class="segment-badge">{{ statusText }}</span>
+              <span class="segment-badge segment-badge--count">{{ completedCount }}</span>
+            </template>
           </button>
         </span>
       </template>

@@ -94,6 +94,7 @@ function discardPending() {
 }
 
 function onPendingKeydown(event: KeyboardEvent) {
+  if (pendingComposing.value || event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") {
     event.preventDefault();
     return;

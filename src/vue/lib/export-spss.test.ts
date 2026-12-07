@@ -86,28 +86,22 @@ describe("export-spss", () => {
     }
   });
 
-  it("computes construct composite scores (with reverse coding and minValid) in Excel CSV and SPSS exports", () => {
+  it("computes construct composite scores aligned with in-app ordinal positions, reverse coding, and invalid config guards", () => {
+    const scale5 = [
+      { id: "1", label: "1" },
+      { id: "2", label: "2" },
+      { id: "3", label: "3" },
+      { id: "4", label: "4" },
+      { id: "5", label: "5" },
+    ];
+    const nps0to10 = Array.from({ length: 11 }, (_, i) => ({ id: String(i), label: String(i) }));
     const withConstructs: SurveyDataset = {
       ...DATASET,
       variables: [
-        {
-          id: "m1.r1",
-          label: "正向题",
-          kind: "ordinal",
-          options: [
-            { id: "1", label: "很不同意" },
-            { id: "5", label: "很同意" },
-          ],
-        },
-        {
-          id: "m1.r2",
-          label: "反向题",
-          kind: "ordinal",
-          options: [
-            { id: "1", label: "很不同意" },
-            { id: "5", label: "很同意" },
-          ],
-        },
+        { id: "m1.r1", label: "正向题", kind: "ordinal", options: scale5 },
+        { id: "m1.r2", label: "反向题", kind: "ordinal", options: scale5 },
+        { id: "nps1", label: "NPS 正向", kind: "ordinal", options: nps0to10 },
+        { id: "nps2", label: "NPS 反向", kind: "ordinal", options: nps0to10 },
       ],
       constructs: [
         {
@@ -116,22 +110,49 @@ describe("export-spss", () => {
           questionIds: ["m1"],
           scoring: { method: "mean", reverseVariableIds: ["m1.r2"], minValid: 2 },
         },
+        {
+          id: "nps_pair",
+          label: "推荐度",
+          questionIds: ["nps1", "nps2"],
+          scoring: { method: "mean", reverseVariableIds: ["nps2"], minValid: 2 },
+        },
+        {
+          // 非法 minValid > items.length：应跳过不导出，与站内引擎一致
+          id: "invalid_min",
+          label: "无效构念",
+          questionIds: ["m1"],
+          scoring: { method: "mean", reverseVariableIds: [], minValid: 5 },
+        },
       ],
       rows: [
-        { responseId: "r1", values: { "m1.r1": 5, "m1.r2": 1 }, missing: {}, durationMs: 30000 },
-        { responseId: "r2", values: { "m1.r1": 4, "m1.r2": null }, missing: { "m1.r2": "unanswered" }, durationMs: 25000 },
+        {
+          responseId: "r1",
+          values: { "m1.r1": 5, "m1.r2": 1, nps1: 5, nps2: 0 },
+          missing: {},
+          durationMs: 30000,
+        },
+        {
+          responseId: "r2",
+          values: { "m1.r1": 4, "m1.r2": null, nps1: 5, nps2: 10 },
+          missing: { "m1.r2": "unanswered" },
+          durationMs: 25000,
+        },
       ],
     };
     const { csv, syntax } = buildSpssExport(withConstructs, []);
-    // r1: m1.r1=5, reversed m1.r2=(1+5-1)=5 => mean = 5; r2: only 1 valid < minValid(2) => empty
+    // r1: m1 -> (5 + (5+1-1))/2 = 5; nps -> pos(5)=6, rev pos(0)=11+1-1=11 => mean = 8.5
     const rows = csv.split("\r\n");
-    expect(rows[0]).toContain("score_wellbeing");
-    expect(rows[1]!.endsWith(",5")).toBe(true);
-    expect(rows[2]!.endsWith(",")).toBe(true);
+    expect(rows[0]).toContain("score_wellbeing,score_nps_pair");
+    expect(rows[0]).not.toContain("score_invalid_min");
+    expect(rows[1]!.endsWith(",5,8.5")).toBe(true);
+    // r2: m1 < minValid -> empty; nps -> pos(5)=6, rev pos(10)=11+1-11=1 => mean = 3.5
+    expect(rows[2]!.endsWith(",,3.5")).toBe(true);
     expect(syntax).toContain("score_wellbeing F8.4");
     expect(syntax).toContain("score_wellbeing '幸福感（构念均分）'");
+    expect(syntax).toContain("score_nps_pair '推荐度（构念均分）'");
 
     const excel = buildExcelLabelsCsv(withConstructs, []);
     expect(excel).toContain("幸福感（构念得分）");
+    expect(excel).not.toContain("无效构念");
   });
 });

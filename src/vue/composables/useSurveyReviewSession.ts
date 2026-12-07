@@ -34,7 +34,7 @@ export interface SurveyReviewSessionOptions {
   api: Pick<SurveysApi, "applyReviewFinding" | "applyReviewPlan" | "dismissReviewFinding">;
   onApply: (detail: SurveyDetail, label: string) => void;
   onDismiss: (detail: SurveyDetail) => void;
-  copilot: Pick<SurveysCopilotHost, "sendPrompt" | "fillComposer" | "focusComposer"> | undefined;
+  copilot: Pick<SurveysCopilotHost, "dockSkill" | "sendPrompt" | "fillComposer" | "focusComposer"> | undefined;
   notify: ReturnType<typeof useSurveysNotify>;
   t: (key: string) => string;
 }
@@ -132,6 +132,14 @@ export function useSurveyReviewSession(options: SurveyReviewSessionOptions) {
         return;
       }
       const prompt = options.t("surveys.assistant.reviewRequest");
+      if (options.copilot?.dockSkill) {
+        options.copilot.dockSkill("survey-review", {
+          label: options.t("surveys.assistant.review"),
+          prompt,
+          replace: true,
+        });
+        return;
+      }
       if (!options.copilot?.sendPrompt) {
         options.copilot?.fillComposer(prompt);
         options.copilot?.focusComposer();

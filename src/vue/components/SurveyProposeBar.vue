@@ -117,8 +117,10 @@ function targetForFinding(finding: SurveyReviewFinding): ProposeLocateTarget {
     const page = props.definition.pages.find((item) => item.id === addOp.pageId);
     if (page) {
       const anchorId =
-        addOp.index !== undefined && addOp.index > 0
-          ? page.questionIds[Math.min(addOp.index - 1, page.questionIds.length - 1)]
+        addOp.index !== undefined
+          ? addOp.index === 0
+            ? page.questionIds[0]
+            : page.questionIds[Math.min(addOp.index - 1, page.questionIds.length - 1)]
           : page.questionIds.at(-1);
       if (anchorId) return { kind: "question", questionId: anchorId };
       return { kind: "page", pageId: page.id };

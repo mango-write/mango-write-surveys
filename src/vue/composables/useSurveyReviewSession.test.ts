@@ -347,6 +347,19 @@ describe("useSurveyReviewSession request", () => {
     expect(errors).toEqual(["surveys.assistant.requestFailed"]);
   });
 
+  it("宿主提供 dockSkill 时只挂载 survey-review 技能胶囊与提示词，不自动发送", async () => {
+    const { session, copilot } = makeHarness();
+    const dockSkill = vi.fn();
+    (copilot as { dockSkill?: typeof dockSkill }).dockSkill = dockSkill;
+    await session.request();
+    expect(dockSkill).toHaveBeenCalledWith("survey-review", {
+      label: "surveys.assistant.review",
+      prompt: "surveys.assistant.reviewRequest",
+      replace: true,
+    });
+    expect(copilot.sendPrompt).not.toHaveBeenCalled();
+  });
+
   it("宿主没有 sendPrompt：短意图填入输入框并聚焦", async () => {
     const { session, copilot, prompts } = makeHarness();
     copilot.sendPrompt = undefined;

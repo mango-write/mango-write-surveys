@@ -87,13 +87,24 @@ function resolveConstructScores(dataset: SurveyDataset): ResolvedConstructScore[
           (qId) => variable.id === qId || variable.id.startsWith(`${qId}.`),
         ),
     );
-    if (!items.length) continue;
+    // 与站内统计引擎（research-data/analysis.ts）同口径：至少 2 题、minValid 不越界、反向题须在题项内且不能是无界 number。
+    if (items.length < 2) continue;
+    const scoring = construct.scoring;
+    if (scoring && scoring.minValid > items.length) continue;
+    const itemIds = new Set(items.map((item) => item.id));
+    const reverseIds = scoring?.reverseVariableIds ?? [];
+    if (reverseIds.some((id) => !itemIds.has(id))) continue;
+    if (
+      items.some((item) => item.kind === "number" && reverseIds.includes(item.id))
+    ) {
+      continue;
+    }
     results.push({
       construct,
       items,
-      method: construct.scoring?.method ?? "mean",
-      minValid: Math.min(items.length, Math.max(1, construct.scoring?.minValid ?? 1)),
-      reversed: new Set(construct.scoring?.reverseVariableIds ?? []),
+      method: scoring?.method ?? "mean",
+      minValid: Math.max(1, scoring?.minValid ?? 1),
+      reversed: new Set(reverseIds),
     });
   }
   return results;
@@ -107,14 +118,15 @@ function computeConstructScore(
   for (const item of spec.items) {
     const raw = row.values[item.id];
     if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
-    if (spec.reversed.has(item.id)) {
-      const nums = (item.options ?? [])
-        .map((option) => Number(option.id))
-        .filter((num) => Number.isFinite(num));
-      values.push(nums.length >= 2 ? Math.min(...nums) + Math.max(...nums) - raw : raw);
-    } else {
+    if (item.kind === "number") {
       values.push(raw);
+      continue;
     }
+    const options = item.options ?? [];
+    const posIdx = options.findIndex((option) => option.id === String(raw));
+    if (posIdx === -1) continue;
+    const pos = posIdx + 1;
+    values.push(spec.reversed.has(item.id) ? options.length + 1 - pos : pos);
   }
   if (values.length < spec.minValid) return "";
   const total = values.reduce((sum, val) => sum + val, 0);

@@ -45,7 +45,6 @@ vi.mock("@mango-write/ui-vue/lib/confirm", async (importOriginal) => {
 });
 
 import SurveyWorkspacePage from "./SurveyWorkspacePage.vue";
-import SurveyVersionsPanel from "../components/SurveyVersionsPanel.vue";
 import SurveyInlineReview from "../components/SurveyInlineReview.vue";
 import SurveyPretestPanel from "../components/SurveyPretestPanel.vue";
 import SurveySwitcher from "../components/SurveySwitcher.vue";
@@ -408,7 +407,7 @@ afterEach(() => vi.useRealTimers());
 
 function segments(wrapper: ReturnType<typeof mount>) {
   const buttons = wrapper.findAll(".track-segment");
-  expect(buttons).toHaveLength(4);
+  expect(buttons).toHaveLength(3);
   return buttons;
 }
 
@@ -497,10 +496,11 @@ describe("SurveyWorkspacePage 生命周期轨道（issue #217）", () => {
     standalone.wrapper.unmount();
   });
 
-  it("从未发布：发放/数据/分析锁定，设计可用；数据段不渲染", async () => {
+  it("从未发布：收集/分析锁定，设计可用；收集段不渲染", async () => {
     mocks.get.mockResolvedValue(detail({ currentRevisionId: null }));
     const { wrapper } = await mountWorkspace();
     const buttons = segments(wrapper);
+    expect(buttons).toHaveLength(3);
     expect(buttons[0]!.attributes("disabled")).toBeUndefined();
     for (const locked of buttons.slice(1)) {
       expect(locked.attributes("disabled")).toBeDefined();
@@ -509,7 +509,7 @@ describe("SurveyWorkspacePage 生命周期轨道（issue #217）", () => {
     expect(wrapper.find(".analysis-stub").exists()).toBe(false);
   });
 
-  it("已发布：四段可用，点数据/分析渲染对应模式", async () => {
+  it("已发布：三段可用，点收集同屏展示采集条与数据，点分析切分析模式", async () => {
     mocks.get.mockResolvedValue(
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
@@ -518,11 +518,14 @@ describe("SurveyWorkspacePage 生命周期轨道（issue #217）", () => {
       expect(button.attributes("disabled")).toBeUndefined();
     }
     const buttons = segments(wrapper);
+    expect(buttons).toHaveLength(3);
+    await buttons[1]!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".distribute-stub").exists()).toBe(true);
+    expect(wrapper.find(".analysis-stub").text()).toBe("data");
     await buttons[2]!.trigger("click");
     await flushPromises();
-    expect(wrapper.find(".analysis-stub").text()).toBe("data");
-    await buttons[3]!.trigger("click");
-    await flushPromises();
+    expect(wrapper.find(".distribute-stub").exists()).toBe(false);
     expect(wrapper.find(".analysis-stub").text()).toBe("analysis");
   });
 
@@ -539,19 +542,21 @@ describe("SurveyWorkspacePage 生命周期轨道（issue #217）", () => {
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
     const { wrapper, router } = await mountWorkspace("/u/surveys/s-1?stage=data");
+    expect(wrapper.find(".distribute-stub").exists()).toBe(true);
     expect(wrapper.find(".analysis-stub").text()).toBe("data");
-    await segments(wrapper)[3]!.trigger("click");
+    await segments(wrapper)[2]!.trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.query.stage).toBe("analysis");
     expect(wrapper.find(".analysis-stub").text()).toBe("analysis");
   });
 
-  it("?stage=distribute 深链直达发放段（走查 P2e：四段深链接线回归）", async () => {
+  it("?stage=distribute 旧深链兼容落到合并后的收集段", async () => {
     mocks.get.mockResolvedValue(
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
     const { wrapper } = await mountWorkspace("/u/surveys/s-1?stage=distribute");
     expect(wrapper.find(".distribute-stub").exists()).toBe(true);
+    expect(wrapper.find(".analysis-stub").text()).toBe("data");
     expect(wrapper.find(".canvas-stub").exists()).toBe(false);
   });
 
@@ -560,16 +565,16 @@ describe("SurveyWorkspacePage 生命周期轨道（issue #217）", () => {
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
     const { wrapper } = await mountWorkspace();
-    await segments(wrapper)[2]!.trigger("keydown.enter");
+    await segments(wrapper)[1]!.trigger("keydown.enter");
     await flushPromises();
-    expect(wrapper.find(".analysis-stub").exists()).toBe(true);
+    expect(wrapper.find(".analysis-stub").text()).toBe("data");
 
-    await segments(wrapper)[3]!.trigger("keydown.space");
+    await segments(wrapper)[2]!.trigger("keydown.space");
     await flushPromises();
     expect(wrapper.find(".analysis-stub").text()).toBe("analysis");
   });
 
-  it("发布成功后自动落到发放段（先落盘、后确认、再发布）", async () => {
+  it("发布成功后自动落到收集段（先落盘、后确认、再发布）", async () => {
     const revisionDetail = detail({
       currentRevisionId: "00000000-0000-4000-8000-000000000002",
     });
@@ -585,6 +590,7 @@ describe("SurveyWorkspacePage 生命周期轨道（issue #217）", () => {
     await confirmPublishInDialog(wrapper);
     expect(mocks.publish).toHaveBeenCalledWith(revisionDetail.id);
     expect(wrapper.find(".distribute-stub").exists()).toBe(true);
+    expect(wrapper.find(".analysis-stub").text()).toBe("data");
     expect(wrapper.find(".canvas-stub").exists()).toBe(false);
   });
 
@@ -631,6 +637,12 @@ describe("SurveyWorkspacePage 生命周期轨道（issue #217）", () => {
     mocks.get.mockResolvedValue(synced);
     mocks.save.mockResolvedValue(synced);
     const { wrapper } = await mountWorkspace();
+    // 回收中且无未发布草稿修改时，设计段默认只读保护；点「修订新版本」才进入编辑。
+    await vi.waitFor(() =>
+      expect(wrapper.find(".draft-state").text()).toBe(t("surveys.designLockedHint")),
+    );
+    await wrapper.findAll("button").find((b) => b.text() === t("surveys.editNewVersion"))!.trigger("click");
+    await flushPromises();
     await vi.waitFor(() =>
       expect(wrapper.find(".draft-state").text()).toBe(t("surveys.draftMatchesPublished")),
     );
@@ -701,40 +713,40 @@ describe("SurveyWorkspacePage 研究设计摘要卡（走查 P1-6）", () => {
     return target;
   };
 
-  it("设计段画布上方有只读摘要卡：默认折叠，含研究问题与待确认事项（与发布确认同源）", async () => {
+  it("设计段左侧栏「研究设计」tab 展示研究问题与待确认事项（不在画布顶部挤占空间）", async () => {
     mocks.get.mockResolvedValue(designDetail());
-    const { wrapper } = await mountWorkspace();
-    const card = wrapper.find("details.design-summary");
-    expect(card.exists()).toBe(true);
-    expect(card.attributes("open")).toBeUndefined();
-    expect(card.text()).toContain("研究设计");
-    expect(card.text()).toContain("已填写");
-    expect(card.text()).toContain("研究生如何选用科研工具");
-    expect(card.text()).toContain("是否需要按年级分层");
+    const { wrapper } = await mountWorkspace("/u/surveys/s-1", "design");
+    const panel = wrapper.find(".stub-left .design-summary--sidebar");
+    expect(panel.exists()).toBe(true);
+    expect(wrapper.find(".stage-body .design-summary").exists()).toBe(false);
+    expect(panel.text()).toContain("研究设计");
+    expect(panel.text()).toContain("已填写");
+    expect(panel.text()).toContain("研究生如何选用科研工具");
+    expect(panel.text()).toContain("是否需要按年级分层");
     wrapper.unmount();
   });
 
-  it("无研究设计：摘要卡显示「未填写」与既有入口指引，不出空行", async () => {
-    const { wrapper } = await mountWorkspace();
-    const card = wrapper.find("details.design-summary");
-    expect(card.exists()).toBe(true);
-    expect(card.text()).toContain("未填写");
-    expect(card.text()).toContain("还没有研究设计");
+  it("无研究设计：左侧栏显示「未填写」与既有入口指引，不出空行", async () => {
+    const { wrapper } = await mountWorkspace("/u/surveys/s-1", "design");
+    const panel = wrapper.find(".stub-left .design-summary--sidebar");
+    expect(panel.exists()).toBe(true);
+    expect(panel.text()).toContain("未填写");
+    expect(panel.text()).toContain("还没有研究设计");
     wrapper.unmount();
   });
 
-  it("只在设计段渲染；数据/发放段不出现", async () => {
+  it("只在设计段渲染；收集/分析段不出现", async () => {
     mocks.get.mockResolvedValue(
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
-    const { wrapper } = await mountWorkspace();
-    expect(wrapper.find("details.design-summary").exists()).toBe(true);
-    await segments(wrapper)[2]!.trigger("click");
+    const { wrapper } = await mountWorkspace("/u/surveys/s-1", "design");
+    expect(wrapper.find(".design-summary--sidebar").exists()).toBe(true);
+    await segments(wrapper)[1]!.trigger("click");
     await flushPromises();
-    expect(wrapper.find("details.design-summary").exists()).toBe(false);
+    expect(wrapper.find(".design-summary--sidebar").exists()).toBe(false);
     await segments(wrapper)[0]!.trigger("click");
     await flushPromises();
-    expect(wrapper.find("details.design-summary").exists()).toBe(true);
+    expect(wrapper.find(".design-summary--sidebar").exists()).toBe(true);
     wrapper.unmount();
   });
 });
@@ -1571,11 +1583,11 @@ describe("SurveyWorkspacePage 数据口径同步（issue #217）", () => {
     const badge = () => wrapper.find(".segment-badge--count");
     expect(badge().text()).toBe("5");
 
-    await segments(wrapper)[2]!.trigger("click");
+    await segments(wrapper)[1]!.trigger("click");
     await flushPromises();
     const analysis = wrapper.findComponent({ name: "SurveyDataAnalysis" });
-    // 切回 v1（旧版本，已加载 3 份）：徽标跟数据段口径变 3；但 completedCount
-    // （发放段回收进度的口径）不被旧版本计数覆盖。
+    // 切回 v1（旧版本，已加载 3 份）：徽标跟收集段口径变 3；但 completedCount
+    // （采集进度的口径）不被旧版本计数覆盖。
     await wrapper.find(".analysis-stub").trigger("dblclick");
     await flushPromises();
     expect(badge().text()).toBe("3");
@@ -1588,12 +1600,12 @@ describe("SurveyWorkspacePage 数据口径同步（issue #217）", () => {
     expect(analysis.props("survey").completedCount).toBe(9);
   });
 
-  it("离开数据/分析段后徽标不再跟随旧版本口径，回到已回收数", async () => {
+  it("离开收集/分析段后徽标不再跟随旧版本口径，回到已回收数", async () => {
     mocks.get.mockResolvedValue(
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
     const { wrapper } = await mountWorkspace();
-    await segments(wrapper)[2]!.trigger("click");
+    await segments(wrapper)[1]!.trigger("click");
     await flushPromises();
     // 加载旧版本：徽标跟数据段口径变 3。
     await wrapper.find(".analysis-stub").trigger("dblclick");
@@ -1867,7 +1879,7 @@ describe("SurveyWorkspacePage AI 交付新鲜度（#223）", () => {
     );
     vi.useFakeTimers();
     const handlers = await deliveryHandlers(copilotRegister!);
-    await segments(wrapper)[2]!.trigger("click");
+    await segments(wrapper)[1]!.trigger("click");
     await flushPromises();
     expect(wrapper.find(".analysis-stub").exists()).toBe(true);
 
@@ -2008,12 +2020,9 @@ describe("SurveyWorkspacePage AI 建卷落地提示（issue #217）", () => {
     wrapper.unmount();
   });
 
-  it("删除问卷：点版本面板删除 → 单层确认 → 调 remove 并回列表（P2 发现的双层确认死路）", async () => {
+  it("删除问卷：点顶栏更多菜单删除 → 单层确认 → 调 remove 并回列表", async () => {
     mocks.remove.mockImplementation(async () => ({ ok: true }));
-    const { navigate, wrapper } = await mountWorkspace(
-      "/u/surveys/s-1",
-      "versions",
-    );
+    const { navigate, wrapper } = await mountWorkspace("/u/surveys/s-1");
     const confirmCalls: Array<{ header?: string; accept?: () => void }> = [];
     confirmMocks.require.mockImplementation(
       (options: { header?: string; accept?: () => void }) => {
@@ -2022,10 +2031,13 @@ describe("SurveyWorkspacePage AI 建卷落地提示（issue #217）", () => {
       },
     );
 
-    await wrapper.findComponent(SurveyVersionsPanel).find(".versions-delete").trigger("click");
+    const moreMenu = wrapper.findComponent({ name: "MwMenu" });
+    const items = moreMenu.props("model") as Array<{ label?: string; command?: () => void }>;
+    expect(items.map((item) => item.label)).toEqual([t("surveys.deleteSurvey")]);
+    items[0]!.command?.();
     await flushPromises();
 
-    // 只有父层一道确认：面板层已拆，双层链里第二层同步 require 会被吞掉。
+    // 只有父层一道确认：单层确认后直接调 remove 并回列表。
     expect(confirmCalls).toHaveLength(1);
     expect(confirmCalls[0]?.header).toBe(t("surveys.deleteSurvey"));
     expect(mocks.remove).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000001");
@@ -2260,17 +2272,59 @@ describe("SurveyWorkspacePage 诊断会话与视图边界（issue #224）", () =
 
 // ── 导航收敛与 Copilot surface 呈现（issue #224 M2）────────────────────────
 describe("SurveyWorkspacePage 导航收敛与 surface 呈现（issue #224 M2）", () => {
-  it("左岛只有 outline/versions；设计段顶栏不出现状态 Tag，非设计段保留", async () => {
+  it("侧栏按阶段精准配置（设计留 design/outline、收集无外层侧栏、分析复用原生可收起目录栏）；顶栏全阶段常驻状态 Tag 与版本", async () => {
     mocks.get.mockResolvedValue(detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }));
     const { wrapper } = await mountWorkspace();
     const shell = wrapper.findComponent({ name: "SurveyWorkbenchShell" });
-    expect(shell.props("tabs").map((tab: { id: string }) => tab.id)).toEqual(["outline", "versions"]);
-    expect(wrapper.find(".topbar-title .mw-tag").exists()).toBe(false);
+    expect(shell.props("tabs").map((tab: { id: string }) => tab.id)).toEqual(["design", "outline"]);
+    expect(wrapper.find(".topbar-title .mw-tag").text()).toBe(t("surveys.status.published"));
+    expect(wrapper.find(".topbar-version").text()).toBe(t("surveys.revisionNumber", { n: 1 }));
 
     await segments(wrapper)[1]!.trigger("click");
     await flushPromises();
+    expect(shell.props("tabs")).toEqual([]);
+    expect(wrapper.find(".topbar-title .mw-tag").text()).toBe(t("surveys.status.published"));
+
+    await segments(wrapper)[2]!.trigger("click");
+    await flushPromises();
+    expect(shell.props("tabs").map((tab: { id: string }) => tab.id)).toEqual(["toc"]);
     expect(wrapper.find(".topbar-title .mw-tag").text()).toBe(t("surveys.status.published"));
     wrapper.unmount();
+  });
+
+  it("回收中且草稿一致时设计段默认只读；点「修订新版本」解锁，「退出修订」复锁；已关闭永久只读", async () => {
+    const draft = definition();
+    const publishedClean = detail({
+      currentRevisionId: "00000000-0000-4000-8000-000000000002",
+      contentHash: sha256Hex(canonicalSurveyJson(draft)),
+    });
+    publishedClean.revisions[0]!.contentFingerprint = sha256Hex(canonicalContentJson(draft));
+    mocks.get.mockResolvedValue(publishedClean);
+    const { wrapper } = await mountWorkspace();
+    await flushPromises();
+
+    expect(wrapper.find(".draft-state").text()).toBe(t("surveys.designLockedHint"));
+    expect(publishButton(wrapper)).toBeUndefined();
+
+    await wrapper.findAll("button").find((b) => b.text() === t("surveys.editNewVersion"))!.trigger("click");
+    await flushPromises();
+    expect(publishButton(wrapper)).toBeDefined();
+
+    await wrapper.findAll("button").find((b) => b.text() === t("surveys.exitRevisionEdit"))!.trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".draft-state").text()).toBe(t("surveys.designLockedHint"));
+    wrapper.unmount();
+
+    const closedDetail = {
+      ...detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
+      status: "closed" as const,
+    };
+    mocks.get.mockResolvedValue(closedDetail);
+    const closed = await mountWorkspace();
+    await flushPromises();
+    expect(closed.wrapper.find(".draft-state").text()).toBe(t("surveys.designClosedReadOnly"));
+    expect(closed.wrapper.findAll("button").some((b) => b.text() === t("surveys.editNewVersion"))).toBe(false);
+    closed.wrapper.unmount();
   });
 
   it("标题区提供返回箭头与标题切换问卷入口（轻量按需，不恢复 surveys tab）", async () => {
@@ -2284,9 +2338,9 @@ describe("SurveyWorkspacePage 导航收敛与 surface 呈现（issue #224 M2）"
     wrapper.unmount();
   });
 
-  it("surface 注册唯一诊断动作；顶栏不再重复提供入口", async () => {
+  it("surface 注册唯一诊断技能动作；顶栏不再重复提供入口", async () => {
     mocks.save.mockResolvedValue(detail({ currentRevisionId: null }));
-    const { wrapper, copilotPresentation, copilotSendPrompt, copilotRelease } = await mountWorkspace(
+    const { wrapper, copilotPresentation, copilotRelease } = await mountWorkspace(
       "/u/surveys/s-1", "outline", { copilot: true },
     );
     expect(copilotPresentation).toHaveBeenCalled();
@@ -2294,26 +2348,23 @@ describe("SurveyWorkspacePage 导航收敛与 surface 呈现（issue #224 M2）"
       title: string;
       description: string;
       composerPlaceholder: string;
-      actions: Array<{ id: string; label: string; primary?: boolean; run?: () => unknown }>;
+      actions: Array<{ id: string; label: string; primary?: boolean; skillId?: string }>;
     };
     expect(presentation.title).toBe(t("surveys.copilot.surfaceTitle"));
     expect(presentation.composerPlaceholder).toBe(t("surveys.copilot.surfacePlaceholder"));
     expect(presentation.actions).toHaveLength(1);
-    expect(presentation.actions[0]).toMatchObject({ id: "survey-review", primary: false });
+    expect(presentation.actions[0]).toMatchObject({
+      id: "survey-review",
+      primary: false,
+      skillId: "survey-review",
+    });
     expect(wrapper.findAll("button").filter((b) => b.text() === t("surveys.assistant.review"))).toHaveLength(0);
-    await presentation.actions[0]!.run?.();
-    await flushPromises();
-    expect(copilotSendPrompt).toHaveBeenCalledWith(
-      t("surveys.assistant.reviewRequest"),
-      ["survey_read", "survey_review"],
-      { skillId: "survey-review" },
-    );
     wrapper.unmount();
     // 卸载清理归 releasePageState（契约上负责页面写入桥的状态，含 surface）。
     expect(copilotRelease).toHaveBeenCalled();
   });
 
-  it("分析阶段 surface 只发送短意图与 survey-analysis Skill", async () => {
+  it("分析阶段 surface 注册 survey-analysis 技能动作（只挂胶囊，不暗自直发）", async () => {
     mocks.get.mockResolvedValue(
       detail({ currentRevisionId: "00000000-0000-4000-8000-000000000002" }),
     );
@@ -2322,17 +2373,15 @@ describe("SurveyWorkspacePage 导航收敛与 surface 呈现（issue #224 M2）"
     );
     const presentation = copilotPresentation!.mock.calls.at(-1)![0] as {
       composerPlaceholder: string;
-      actions: Array<{ id: string; prompt: string; skillId: string; toolNames: string[] }>;
+      actions: Array<{ id: string; skillId: string; prompt?: string }>;
     };
     expect(presentation.composerPlaceholder).toBe(t("surveys.copilot.surfaceAnalysisPlaceholder"));
     expect(presentation.actions).toHaveLength(1);
     expect(presentation.actions[0]).toMatchObject({
       id: "survey-analysis",
-      prompt: t("surveys.assistant.analysisRequest"),
       skillId: "survey-analysis",
-      toolNames: ["research_read", "research_analyze", "research_run_read"],
     });
-    expect(presentation.actions[0]!.prompt).not.toContain("research_read");
+    expect(presentation.actions[0]!.prompt).toBeUndefined();
     wrapper.unmount();
   });
 

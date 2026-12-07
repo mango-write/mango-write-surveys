@@ -30,8 +30,11 @@ export interface ChoiceSummary {
   /** 多选的占比按作答人数计（可超 100%），呈现层据此换文案。 */
   multi: boolean;
   options: SummaryBucket[];
+  /** 多选题每人所选项数中位数；单选或无作答时为 null。 */
+  medianSelectedCount: number | null;
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 export interface OrdinalSummary {
@@ -40,8 +43,17 @@ export interface OrdinalSummary {
   buckets: SummaryBucket[];
   /** 档位 id 全为数字时给出均值，否则 null。 */
   mean: number | null;
+  sd: number | null;
+  median: number | null;
+  q1: number | null;
+  q3: number | null;
+  top2Count: number;
+  top2Percent: number | null;
+  bottom2Count: number;
+  bottom2Percent: number | null;
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 export interface NpsSummary {
@@ -51,10 +63,11 @@ export interface NpsSummary {
   detractors: number;
   passives: number;
   promoters: number;
-  /** 净推荐值 =（推荐者% − 贬损者%），0–100 的一位小数。 */
+  /** 净推荐值 =（推荐者% − 贬损者%），-100 到 100 的一位小数。 */
   netPercent: number;
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 export interface NumberSummary {
@@ -63,9 +76,16 @@ export interface NumberSummary {
   min: number | null;
   max: number | null;
   mean: number | null;
+  sd: number | null;
+  median: number | null;
+  q1: number | null;
+  q3: number | null;
+  /** 小样本（≤30）保留有序原始值供点图渲染，大样本留空改走分箱直方图。 */
+  sampleValues: number[];
   buckets: Array<{ label: string; count: number }>;
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 export interface TextSummary {
@@ -73,8 +93,11 @@ export interface TextSummary {
   title: string;
   /** 按出现频次降序，同频按首次出现序。 */
   entries: TextEntry[];
+  /** 非空文本作答的字符数中位数。 */
+  medianLength: number | null;
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 export interface DateSummary {
@@ -83,15 +106,28 @@ export interface DateSummary {
   entries: TextEntry[];
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 export interface RankingSummary {
   view: "ranking";
   title: string;
+  rankLevels: number;
+  hasPartialRankings: boolean;
   /** 保持选项顺序；averageRank 是该选项的名次均值（1 = 最靠前）。 */
-  items: Array<{ id: string; label: string; averageRank: number | null }>;
+  items: Array<{
+    id: string;
+    label: string;
+    averageRank: number | null;
+    firstChoiceCount: number;
+    firstChoicePercent: number | null;
+    rankedCount: number;
+    unrankedCount: number;
+    rankCounts: number[];
+  }>;
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 export interface MatrixRowSummary {
@@ -104,10 +140,13 @@ export interface MatrixSummary {
   view: "matrix";
   title: string;
   rowView: "ordinal" | "multi" | "text";
+  scaleLabels: string[];
+  isBipolarLikert: boolean;
   rows: MatrixRowSummary[];
   /** 至少答了一行的作答人数（基数按行各算，出现在行摘要里）。 */
   answered: number;
   unanswered: number;
+  exposed: number;
 }
 
 type QuestionSummaryBase =
@@ -129,6 +168,24 @@ export type QuestionSummary = QuestionSummaryBase & {
 };
 
 const NUMBER_BUCKETS = 8;
+const SMALL_SAMPLE_DOT_LIMIT = 30;
+
+export function percentileFromSorted(sorted: number[], p: number): number | null {
+  if (!sorted.length) return null;
+  if (sorted.length === 1) return sorted[0]!;
+  const pos = (sorted.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo);
+}
+
+export function sampleSd(values: number[], mean: number): number | null {
+  if (values.length < 2) return null;
+  let sq = 0;
+  for (const v of values) sq += (v - mean) ** 2;
+  return Math.sqrt(sq / (values.length - 1));
+}
 
 type CellState = "answered" | "unanswered" | "hidden";
 
@@ -219,6 +276,7 @@ function choiceCounts(
         Array.isArray(value) && value.some((v) => typeof v === "string")
     : (value: SurveyDatasetValue): boolean => typeof value === "string";
   const counts = new Map<string, number>();
+  const pickedCounts: number[] = [];
   let answered = 0;
   let unanswered = 0;
   for (const row of rows) {
@@ -231,11 +289,15 @@ function choiceCounts(
     answered += 1;
     const value = row.values[variable.id];
     const picked = Array.isArray(value) ? value : [value];
+    let validPicked = 0;
     for (const entry of picked) {
       if (typeof entry !== "string") continue;
+      validPicked += 1;
       counts.set(entry, (counts.get(entry) ?? 0) + 1);
     }
+    if (multi) pickedCounts.push(validPicked);
   }
+  pickedCounts.sort((a, b) => a - b);
   return {
     view: "choice",
     title: variable.label,
@@ -245,8 +307,10 @@ function choiceCounts(
       label: option.label,
       count: counts.get(option.id) ?? 0,
     })),
+    medianSelectedCount: multi ? percentileFromSorted(pickedCounts, 0.5) : null,
     answered,
     unanswered,
+    exposed: answered + unanswered,
   };
 }
 
@@ -256,6 +320,7 @@ function ordinalCounts(
   title: string,
 ): OrdinalSummary {
   const counts = new Map<string, number>();
+  const values: number[] = [];
   let answered = 0;
   let unanswered = 0;
   let sum = 0;
@@ -271,6 +336,7 @@ function ordinalCounts(
     }
     answered += 1;
     const value = row.values[variable.id] as number;
+    values.push(value);
     sum += value;
     const key = String(value);
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -283,13 +349,32 @@ function ordinalCounts(
       count: counts.get(option.id) ?? 0,
     };
   });
+  const sorted = numeric ? [...values].sort((a, b) => a - b) : [];
+  const mean = numeric && answered ? sum / answered : null;
+  const sd = mean !== null ? sampleSd(values, mean) : null;
+  const hasTopBottom = numeric && buckets.length >= 4 && answered > 0;
+  const top2Count = hasTopBottom
+    ? buckets.slice(-2).reduce((acc, b) => acc + b.count, 0)
+    : 0;
+  const bottom2Count = hasTopBottom
+    ? buckets.slice(0, 2).reduce((acc, b) => acc + b.count, 0)
+    : 0;
   return {
     view: "ordinal",
     title,
     buckets,
-    mean: numeric && answered ? sum / answered : null,
+    mean,
+    sd,
+    median: numeric ? percentileFromSorted(sorted, 0.5) : null,
+    q1: numeric ? percentileFromSorted(sorted, 0.25) : null,
+    q3: numeric ? percentileFromSorted(sorted, 0.75) : null,
+    top2Count,
+    top2Percent: hasTopBottom ? (top2Count / answered) * 100 : null,
+    bottom2Count,
+    bottom2Percent: hasTopBottom ? (bottom2Count / answered) * 100 : null,
     answered,
     unanswered,
+    exposed: answered + unanswered,
   };
 }
 
@@ -328,6 +413,7 @@ function npsSummary(
       : 0,
     answered: base.answered,
     unanswered: base.unanswered,
+    exposed: base.exposed,
   };
 }
 
@@ -354,13 +440,21 @@ function numberSummary(
       min: null,
       max: null,
       mean: null,
+      sd: null,
+      median: null,
+      q1: null,
+      q3: null,
+      sampleValues: [],
       buckets: [],
       answered: 0,
       unanswered,
+      exposed: unanswered,
     };
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+  const sorted = [...values].sort((a, b) => a - b);
+  const min = sorted[0]!;
+  const max = sorted[sorted.length - 1]!;
   const mean = values.reduce((total, v) => total + v, 0) / values.length;
+  const sd = sampleSd(values, mean);
   const buckets: Array<{ label: string; count: number }> = [];
   if (min === max) {
     buckets.push({
@@ -394,9 +488,15 @@ function numberSummary(
     min,
     max,
     mean,
+    sd,
+    median: percentileFromSorted(sorted, 0.5),
+    q1: percentileFromSorted(sorted, 0.25),
+    q3: percentileFromSorted(sorted, 0.75),
+    sampleValues: sorted.length <= SMALL_SAMPLE_DOT_LIMIT ? sorted : [],
     buckets,
     answered: values.length,
     unanswered,
+    exposed: values.length + unanswered,
   };
 }
 
@@ -425,12 +525,15 @@ function textSummary(
     }
     values.push(row.values[variable.id] as string);
   }
+  const lengths = values.map((v) => v.trim().length).sort((a, b) => a - b);
   return {
     view: "text",
     title,
     entries: textEntries(values),
+    medianLength: percentileFromSorted(lengths, 0.5),
     answered: values.length,
     unanswered,
+    exposed: values.length + unanswered,
   };
 }
 
@@ -456,6 +559,7 @@ function dateSummary(
     entries: textEntries(values),
     answered: values.length,
     unanswered,
+    exposed: values.length + unanswered,
   };
 }
 
@@ -479,38 +583,57 @@ function rankingSummary(
   group: VariableGroup,
   title: string,
 ): RankingSummary {
-  const first = group.variables[0]!;
+  const rankLevels = group.variables.length;
   let answered = 0;
   let unanswered = 0;
+  let hasPartialRankings = false;
   const rankSums = group.variables.map(() => 0);
   const rankCounts = group.variables.map(() => 0);
+  const firstChoiceCounts = group.variables.map(() => 0);
+  const rankHistograms = group.variables.map(() => Array.from({ length: rankLevels }, () => 0));
   for (const row of rows) {
-    const state = cellState(row, first.id, isNumber);
-    if (state === "hidden") continue;
-    if (state === "unanswered") {
+    const states = group.variables.map((variable) => cellState(row, variable.id, isNumber));
+    if (states.every((s) => s === "hidden")) continue;
+    if (!states.some((s) => s === "answered")) {
       unanswered += 1;
       continue;
     }
     answered += 1;
+    let rankedInRow = 0;
     group.variables.forEach((variable, index) => {
       const value = row.values[variable.id];
       if (typeof value !== "number" || !Number.isFinite(value)) return;
+      rankedInRow += 1;
       rankSums[index] += value;
       rankCounts[index] += 1;
+      const rankIdx = Math.round(value) - 1;
+      if (rankIdx === 0) firstChoiceCounts[index] += 1;
+      if (rankIdx >= 0 && rankIdx < rankLevels) {
+        rankHistograms[index]![rankIdx]! += 1;
+      }
     });
+    if (rankedInRow < rankLevels) hasPartialRankings = true;
   }
   return {
     view: "ranking",
     title,
+    rankLevels,
+    hasPartialRankings,
     items: group.variables.map((variable, index) => ({
       id: variable.id,
       label: subLabel(variable.label, title),
       averageRank: rankCounts[index]
         ? rankSums[index]! / rankCounts[index]!
         : null,
+      firstChoiceCount: firstChoiceCounts[index]!,
+      firstChoicePercent: answered ? (firstChoiceCounts[index]! / answered) * 100 : null,
+      rankedCount: rankCounts[index]!,
+      unrankedCount: Math.max(0, answered - rankCounts[index]!),
+      rankCounts: rankHistograms[index]!,
     })),
     answered,
     unanswered,
+    exposed: answered + unanswered,
   };
 }
 
@@ -546,13 +669,24 @@ function matrixSummary(
     if (rowStates.some((state) => state === "answered")) answered += 1;
     else unanswered += 1;
   }
+  const firstOpts = group.variables[0]?.options ?? [];
+  const scaleLabels = firstOpts.map((o) => o.label);
+  const allNumericScale =
+    rowView === "ordinal" &&
+    firstOpts.length >= 3 &&
+    firstOpts.every((o) => /^-?\d+$/.test(o.id));
+  const isBipolarLikert =
+    allNumericScale && scaleLabels.length >= 5 && scaleLabels.length <= 7 && scaleLabels.length % 2 === 1;
   return {
     view: "matrix",
     title,
     rowView,
+    scaleLabels,
+    isBipolarLikert,
     answered,
     unanswered,
-    rows: group.variables.map((variable, index) => ({
+    exposed: answered + unanswered,
+    rows: group.variables.map((variable) => ({
       id: variable.id,
       label: subLabel(variable.label, title),
       summary:

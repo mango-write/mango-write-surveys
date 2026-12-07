@@ -227,6 +227,7 @@ function setTitle(value: string) {
   commit({ ...definition.value, title: value.slice(0, SURVEY_LIMITS.maxTitleLength) }, "title");
 }
 function onTitleKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") event.preventDefault();
 }
 function setDescription(value: string) {

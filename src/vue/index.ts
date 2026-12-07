@@ -28,11 +28,16 @@ export {
 } from "./api.js";
 export { useSurveysNotify } from "./notify.js";
 export {
+  SurveysAnalysesIndexPortKey,
   SurveysExclusionsPortKey,
   SurveysResearchPanelKey,
+  useSurveysAnalysesIndexPort,
   useSurveysExclusionsPort,
   useSurveysResearchPanel,
+  type SurveysAnalysesIndexPort,
+  type SurveysAnalysisFocusIntent,
   type SurveysExclusionsPort,
+  type SurveysRelatedRunItem,
   type SurveysResearchContext,
   type SurveysResearchPanelProps,
   type SurveySampleExclusion,
