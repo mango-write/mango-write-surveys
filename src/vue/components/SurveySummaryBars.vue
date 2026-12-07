@@ -52,31 +52,32 @@ function percentText(percent: number): string {
 <style scoped>
 .summary-bars {
   display: grid;
-  gap: 16px;
+  gap: 10px;
   margin: 0;
 }
 .bar-row {
   display: grid;
-  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(4rem, 8.5rem) minmax(0, 1fr);
+  gap: 12px;
   align-items: center;
 }
 .bar-label {
   min-width: 0;
+  font-size: var(--font-size-body-sm);
   overflow-wrap: anywhere;
-  line-height: var(--line-height-body);
+  line-height: 1.4;
 }
 .bar-value {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   margin: 0;
   min-width: 0;
 }
 .bar-track {
   flex: 1;
-  height: 18px;
-  min-width: 5rem;
+  height: 12px;
+  min-width: 4rem;
   border-radius: var(--radius-pill);
   background: var(--color-bg-soft);
   box-shadow: inset 0 0 0 1px var(--color-border-soft);
@@ -91,24 +92,24 @@ function percentText(percent: number): string {
 }
 .bar-num {
   flex: none;
-  min-width: 7em;
+  min-width: 6.2em;
   color: var(--color-text-tertiary);
-  font-size: var(--font-size-body-sm);
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
 .bar-num strong {
   color: var(--color-text-primary);
-  font-size: var(--font-size-title-sm);
+  font-size: var(--font-size-body-sm);
   font-weight: 600;
 }
 @media (max-width: 767.98px) {
   .bar-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    gap: 6px;
   }
-  .bar-value { gap: 12px; }
-  .bar-track { height: 16px; }
+  .bar-value { gap: 10px; }
+  .bar-track { height: 12px; }
 }
 </style>

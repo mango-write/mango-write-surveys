@@ -1,5 +1,5 @@
 import { defineComponent, h, ref } from "vue";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { mountSurveysComponent } from "../test-mount.js";
 import { makeDefinition } from "../../core/test-fixtures.js";
@@ -28,10 +28,10 @@ const report: Extract<ToolSurveyDelivery, { type: "survey_review" }> = {
   type: "survey_review", surveyId: "s1", operationId: "review-1", baseDraftVersion: 1, summary: "澄清范围",
   findings: [{ id: "f1", checkId: "wording.timeframe", questionId: "q1", title: "时间范围", severity: "major", reason: "缺少时间范围", recommendation: "说明过去一学期", suggestedOps: [{ op: "update_question", questionId: "q1", patch: { title: "过去一学期的使用情况" } }] }],
 };
-function mount(overrides: Partial<typeof report> = {}, props: { stale?: boolean; questionId?: string } = {}) {
+function mount(overrides: Partial<typeof report> = {}, props: { stale?: boolean; questionId?: string; disabled?: boolean } = {}) {
   const current = { ...report, ...overrides };
   return mountSurveysComponent(SurveyInlineReview, {
-    props: { questionId: props.questionId ?? "q1", definition: makeDefinition(), report: current, stale: props.stale ?? false },
+    props: { questionId: props.questionId ?? "q1", definition: makeDefinition(), report: current, stale: props.stale ?? false, disabled: props.disabled ?? false },
     global: { stubs: { Popover: PopoverStub } },
   });
 }
@@ -107,5 +107,20 @@ describe("题目旁的诊断气泡", () => {
     expect(plain.find(".review-finding__evidence").exists()).toBe(false);
     expect(plain.find(".review-finding__impact").exists()).toBe(false);
     plain.unmount();
+  });
+  it("只读态降级为可复制建议并隐藏忽略按钮", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const wrapper = mount({}, { disabled: true });
+    await wrapper.find(".inline-review__trigger").trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("button").some((button) => button.text() === "忽略")).toBe(false);
+    const copyBtn = wrapper.findAll("button").find((button) => button.text() === "复制建议");
+    expect(copyBtn).toBeDefined();
+    await copyBtn!.trigger("click");
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]?.[0]).toContain("过去一学期的使用情况");
+    wrapper.unmount();
   });
 });

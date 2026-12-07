@@ -1041,14 +1041,14 @@ describe("SurveyDesignCanvas 新题型", () => {
 
     // 删两行到下限 1：再往下删除按钮禁用，下限守卫生效。
     for (let i = 0; i < 2; i += 1) {
-      await rowsEditor().findAll("button").at(-1)!.trigger("click");
+      await rowsEditor().findAll(".label-row button").at(-1)!.trigger("click");
       await flushPromises();
     }
     const trimmed = harness.current().questions.find((q) => q.id === inserted.id)!;
     expect((trimmed as Extract<SurveyQuestion, { type: "matrix_single" }>).rows).toHaveLength(1);
     expect(
       rowsEditor()
-        .findAll("button")
+        .findAll(".label-row button")
         .at(-1)!
         .attributes("disabled"),
     ).toBeDefined();

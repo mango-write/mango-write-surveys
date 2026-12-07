@@ -15,6 +15,7 @@ const props = defineProps<{ token: string }>();
 const { t } = useI18n();
 const api = usePublicSurveysApi();
 const { renderMarkdown } = useSurveysHost();
+const pageRef = ref<HTMLElement | null>(null);
 const definition = ref<SurveyDefinition | null>(null);
 const loading = ref(true), busy = ref(false), error = ref(false), consent = ref(false), started = ref(false), finished = ref(false);
 const answers = ref<SurveyAnswers>({});
@@ -96,8 +97,23 @@ function validateCurrent(all: boolean): boolean {
   if (index >= 0) pageIndex.value = index;
   return false;
 }
+function scrollTop() {
+  if (pageRef.value && typeof pageRef.value.scrollTo === "function") {
+    pageRef.value.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (typeof window !== "undefined") {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
 function next() {
-  if (validateCurrent(false)) pageIndex.value += 1;
+  if (validateCurrent(false)) {
+    pageIndex.value += 1;
+    scrollTop();
+  }
+}
+function previous() {
+  pageIndex.value = Math.max(0, pageIndex.value - 1);
+  invalidTitle.value = "";
+  scrollTop();
 }
 async function submit() {
   if (!definition.value || !validateCurrent(true)) return;
@@ -140,7 +156,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="pretest-page tw:bg-canvas">
+  <main ref="pageRef" class="pretest-page tw:bg-canvas">
     <div class="pretest-paper tw:bg-surface tw:text-default">
       <p class="tw:text-muted">MangoWrite · {{ t("surveys.pretestPublic.title") }}</p>
       <AsyncSlot :status="loading ? 'loading' : !definition ? 'error' : 'ready'" skeleton="text"
@@ -161,6 +177,11 @@ onBeforeUnmount(() => {
           <template v-else>
             <p class="tw:text-muted">{{ t("surveys.pageProgress", { current: pageIndex + 1, total: pages.length }) }}</p>
             <h2 v-if="page?.title">{{ page.title }}</h2>
+            <div
+              v-if="page?.description"
+              class="mw-md"
+              v-html="renderMarkdown(page.description)"
+            />
             <Message v-if="assetError" severity="warn" :closable="false">
               {{ t("surveys.pretestPublic.imageLoadFailed") }}
               <Button :label="t('surveys.pretestPublic.retryImages')" text @click="loadVisibleAssets" />
@@ -176,7 +197,7 @@ onBeforeUnmount(() => {
             <Message v-if="invalidTitle" severity="warn" :closable="false">{{ t("surveys.pretestPublic.checkAnswer", { title: invalidTitle }) }}</Message>
             <Message v-if="error" severity="error" :closable="false">{{ t("surveys.submitFailed") }}</Message>
             <div class="pretest-actions">
-              <Button v-if="pageIndex > 0" :label="t('surveys.previous')" severity="secondary" :disabled="busy" @click="pageIndex--; invalidTitle = ''" />
+              <Button v-if="pageIndex > 0" :label="t('surveys.previous')" severity="secondary" :disabled="busy" @click="previous" />
               <Button v-if="pageIndex < pages.length - 1" :label="t('surveys.next')" :disabled="!imagesReady" @click="next" />
               <Button v-else :label="t('surveys.submit')" :disabled="!imagesReady" :loading="busy" @click="submit" />
             </div>
@@ -189,7 +210,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.pretest-page { min-height: 100dvh; padding: var(--layout-card-padding-lg); display: flex; justify-content: center; align-items: flex-start; }
+.pretest-page { height: 100dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--layout-card-padding-lg); display: flex; justify-content: center; align-items: flex-start; }
 .pretest-paper { width: 100%; max-width: 44rem; padding: var(--layout-card-padding-lg); border: 1px solid var(--border); border-radius: var(--radius-lg); display: grid; gap: var(--layout-card-padding); align-content: start; }
 .pretest-content { display: grid; gap: var(--layout-card-padding); }
 .pretest-content h1 { font-size: var(--font-size-title-md); font-weight: 600; }

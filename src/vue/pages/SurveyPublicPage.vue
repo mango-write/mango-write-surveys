@@ -2,7 +2,7 @@
 // 公开作答页：宿主只传 slug（路由形态由宿主持有），其余能力经包地基注入
 // （transport 认证/baseUrl、renderMarkdown 安全口径）。移动端触控与 safe-area
 // 行为（viewport-fit=cover、touch-action、44px 命中区）原样保留。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vScrollFade } from "@mango-write/ui-vue/lib/scroll-fade";
 import { useI18n } from "vue-i18n";
 import Button from "@mango-write/ui-vue/components/Button";
@@ -42,6 +42,12 @@ const loading = ref(true),
   pageIndex = ref(0),
   honeypot = ref("");
 const errorCode = ref("");
+const publicMainRef = ref<HTMLElement | null>(null);
+function scrollToTop() {
+  void nextTick(() => {
+    publicMainRef.value?.scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
 function fail(cause: unknown) {
   error.value = true;
   // transport 把非 2xx 归一为 SurveysApiError，code 即服务端错误码。
@@ -230,8 +236,19 @@ function next() {
   invalid.value = false;
   invalidQuestionId.value = "";
   invalidRowId.value = "";
+  invalidText.value = "";
   pageIndex.value++;
   persist();
+  scrollToTop();
+}
+function previous() {
+  pageIndex.value = Math.max(0, pageIndex.value - 1);
+  invalid.value = false;
+  invalidQuestionId.value = "";
+  invalidRowId.value = "";
+  invalidText.value = "";
+  persist();
+  scrollToTop();
 }
 async function submit() {
   if (!definition.value || !session.value || survey.value?.status === "closed")
@@ -245,6 +262,13 @@ async function submit() {
     const [qid, subId] = issues[0]!.path.split(".");
     invalidQuestionId.value = qid ?? "";
     invalidRowId.value = subId ?? "";
+    const targetPage = pages.value.findIndex((p) =>
+      p.questionIds.includes(qid ?? ""),
+    );
+    if (targetPage >= 0 && targetPage !== pageIndex.value) {
+      pageIndex.value = targetPage;
+      await nextTick();
+    }
     revealQuestion(qid ?? "");
     return;
   }
@@ -314,7 +338,7 @@ watch(slug, () => {
 });
 </script>
 <template>
-  <main v-scroll-fade class="survey-public tw:bg-canvas">
+  <main ref="publicMainRef" v-scroll-fade class="survey-public tw:bg-canvas">
     <div class="public-paper tw:bg-surface tw:text-default">
       <div class="tw:text-muted tw:text-sm">
         MangoWrite · {{ t("surveys.researchSurvey") }}
@@ -326,17 +350,17 @@ watch(slug, () => {
         error-hint="surveys.unavailableHint"
         @retry="load"
       >
-        <template v-if="definition">
+        <div v-if="definition" class="public-body">
           <h1>{{ definition.title }}</h1>
           <template v-if="receipt"
             ><Message severity="success" :closable="false">{{
               t("surveys.received")
             }}</Message>
-            <p class="tw:text-muted">{{ t("surveys.receivedHint") }}</p>
-            <small class="tw:text-muted">{{
+            <p class="public-paragraph tw:text-muted">{{ t("surveys.receivedHint") }}</p>
+            <small class="receipt-id tw:text-muted">{{
               receipt.responseId
             }}</small>
-            <p class="tw:text-muted">{{ t("surveys.receiptReentryHint") }}</p>
+            <p class="public-paragraph tw:text-muted">{{ t("surveys.receiptReentryHint") }}</p>
             <Button
               class="receipt-again"
               :label="t('surveys.fillAgain')"
@@ -357,39 +381,57 @@ watch(slug, () => {
               class="mw-md description-preview"
               v-html="renderMarkdown(definition.consent)"
             />
-            <label class="consent"
-              ><Checkbox v-model="consent" binary /><span>{{
-                t("surveys.consent")
-              }}</span></label
+            <Message
+              v-if="survey?.status !== 'published'"
+              severity="warn"
+              :closable="false"
             >
-            <!-- 未勾选时 Start 只置灰不够（走查反馈：看不出不可点），勾选框旁再给一句提示。 -->
-            <p v-if="!consent" class="consent-hint tw:text-muted">
-              {{ t("surveys.consentHint") }}
-            </p>
-            <Message v-if="error" severity="error" :closable="false">{{
-              t(
-                errorCode === "session_expired"
-                  ? "surveys.sessionExpired"
-                  : "surveys.requestFailed",
-              )
-            }}</Message>
-            <Button
-              :label="t('surveys.start')"
-              :disabled="
-                !consent ||
-                survey?.status !== 'published' ||
-                survey?.quotaReached
-              "
-              :loading="busy"
-              @click="begin()"
-            />
-            <!-- 预提示对齐暂停态：发放落地页在开始前就告知不可作答及原因。 -->
-            <p v-if="survey?.status !== 'published'" class="tw:text-muted">
-              {{ t("surveys.collectionStopped") }}
-            </p>
-            <p v-else-if="survey?.quotaReached" class="tw:text-muted">
+              {{
+                survey?.status === "paused"
+                  ? t("surveys.collectionPaused")
+                  : t("surveys.collectionStopped")
+              }}
+            </Message>
+            <Message
+              v-else-if="survey?.quotaReached"
+              severity="warn"
+              :closable="false"
+            >
               {{ t("surveys.quotaFullLanding") }}
-            </p>
+            </Message>
+            <template v-else>
+              <label class="consent"
+                ><Checkbox v-model="consent" binary /><span>{{
+                  t("surveys.consent")
+                }}</span></label
+              >
+              <Message v-if="error" severity="error" :closable="false">{{
+                t(
+                  errorCode === "session_expired"
+                    ? "surveys.sessionExpired"
+                    : "surveys.requestFailed",
+                )
+              }}</Message>
+              <div class="public-start-actions">
+                <Button
+                  :label="t('surveys.start')"
+                  :disabled="!consent"
+                  :loading="busy"
+                  @click="begin()"
+                />
+                <Button
+                  v-if="errorCode === 'session_expired'"
+                  :label="t('surveys.restart')"
+                  severity="secondary"
+                  :disabled="busy"
+                  @click="restart"
+                />
+              </div>
+              <!-- 未勾选时 Start 只置灰不够：提示放按钮下方并保留槽位高度，勾选清空文案且不顶跳主按钮。 -->
+              <p class="consent-hint tw:text-muted" aria-live="polite">
+                {{ consent ? "" : t("surveys.consentHint") }}
+              </p>
+            </template>
           </template>
           <template v-else>
             <div class="public-progress">
@@ -475,17 +517,14 @@ watch(slug, () => {
                 :label="t('surveys.previous')"
                 severity="secondary"
                 :disabled="busy"
-                @click="
-                  pageIndex--;
-                  invalid = false;
-                  persist();
-                "
+                @click="previous"
               /><span class="tw:text-muted tw:text-sm">{{
                 t("surveys.savedLocally")
               }}</span
               ><Button
                 v-if="pageIndex < pages.length - 1"
                 :label="t('surveys.next')"
+                :disabled="busy || survey?.status === 'closed'"
                 @click="next"
               /><Button
                 v-else
@@ -498,7 +537,7 @@ watch(slug, () => {
               />
             </div>
           </template>
-        </template>
+        </div>
       </AsyncSlot>
     </div>
   </main>
@@ -549,14 +588,24 @@ watch(slug, () => {
 .public-paper :deep(.image-option) {
   -webkit-tap-highlight-color: transparent;
 }
-/* 排序按钮视觉 28px，命中区经伪元素外扩到 ≥44px（不吃布局）。 */
+/* 排序按钮在作答页放大至 36px 且拉开 8px 间距，热区外扩 4px 达到 44px 且零重叠。 */
+.public-paper :deep(.ranking-actions) {
+  gap: 8px;
+}
 .public-paper :deep(.ranking-btn) {
   position: relative;
+  width: 36px;
+  height: 36px;
 }
 .public-paper :deep(.ranking-btn)::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  inset: -4px;
+}
+.public-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 /* 输入控件在作答面统一 44px 高（多行文本不设，保持 auto-resize）。 */
 .public-paper :deep(input.mw-input-text),
@@ -572,6 +621,21 @@ watch(slug, () => {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.public-body {
+  display: grid;
+  gap: var(--layout-card-padding);
+  min-width: 0;
+}
+.public-paragraph {
+  margin: 0;
+  line-height: 1.65;
+}
+.receipt-id {
+  display: block;
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
 h1 {
   font-size: var(--font-size-title-md);
   margin: 0;
@@ -579,6 +643,7 @@ h1 {
 }
 h2 {
   font-size: var(--font-size-title-sm);
+  margin: 0;
 }
 .description-preview {
   line-height: 1.8;
@@ -607,8 +672,9 @@ h2 {
   flex-wrap: wrap;
 }
 .consent-hint {
-  margin: -0.5rem 0 0;
+  margin: -0.25rem 0 0;
   font-size: 0.85rem;
+  min-height: 1.4em;
 }
 .slot-invalid-text {
   margin: 8px 0 0;

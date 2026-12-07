@@ -61,6 +61,7 @@ const props = defineProps<{
   /** 换题型载荷暂存的隔离键：按问卷维度存取，跨刷新可恢复。 */
   surveyId?: string;
   reviewQuestionIds?: readonly string[];
+  editedQuestionIds?: readonly string[];
 }>();
 const emit = defineEmits<{
   select: [id: string];
@@ -139,12 +140,22 @@ function scrollToQuestion(id: string) {
     .querySelector(`[data-canvas-question="${CSS.escape(id)}"]`)
     ?.scrollIntoView({ block: "center", behavior: "smooth" });
 }
-async function locateQuestion(id: string) {
+async function locateQuestion(id: string, opts?: { flash?: boolean }) {
   if (!questionById.value.has(id)) return;
   selectedId.value = id;
   emit("select", id);
   await nextTick();
   scrollToQuestion(id);
+  if (opts?.flash) flash(id);
+}
+function locatePage(pageId: string) {
+  if (!definition.value.pages.some((p) => p.id === pageId)) return;
+  if (typeof document !== "undefined") {
+    document
+      .querySelector(`[data-canvas-page="${CSS.escape(pageId)}"]`)
+      ?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  flash(pageId);
 }
 function locateCover() {
   selectedId.value = "";
@@ -216,6 +227,7 @@ function setTitle(value: string) {
   commit({ ...definition.value, title: value.slice(0, SURVEY_LIMITS.maxTitleLength) }, "title");
 }
 function onTitleKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") event.preventDefault();
 }
 function setDescription(value: string) {
@@ -304,6 +316,10 @@ function onRemovePage(pageId: string) {
   confirm.require({
     header: t("surveys.deletePage"),
     message: t("surveys.deletePageConfirm"),
+    acceptLabel: t("surveys.deletePage"),
+    rejectLabel: t("surveys.cancel"),
+    rejectProps: { severity: "secondary", text: true },
+    acceptProps: { severity: "danger" },
     accept: () => {
       commit(removePage(definition.value, pageId));
       pageMenuFor.value = "";
@@ -393,6 +409,10 @@ function onRemoveQuestion(id: string) {
   confirm.require({
     header: t("surveys.deleteQuestion"),
     message: t("surveys.deleteQuestionConfirm"),
+    acceptLabel: t("surveys.deleteQuestion"),
+    rejectLabel: t("surveys.cancel"),
+    rejectProps: { severity: "secondary", text: true },
+    acceptProps: { severity: "danger" },
     accept: () => {
       typeStash.value.delete(id);
       persistTypeStash();
@@ -657,8 +677,8 @@ function flash(id: string) {
   flashTimer = setTimeout(() => (flashId.value = ""), 2000);
 }
 
-// 宿主（发布被校验拦下时）滚动定位到第一条问题。
-defineExpose({ locateIssue, locateQuestion, locateCover });
+// 宿主（发布被校验拦下或 Propose 步进审阅）滚动定位到目标元素。
+defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
 </script>
 <template>
   <div
@@ -844,10 +864,12 @@ defineExpose({ locateIssue, locateQuestion, locateCover });
       </Button>
 
       <div class="page-questions">
-        <template v-for="q in pageQuestions(page)" :key="q.id">
+        <template v-for="(q, qIndex) in pageQuestions(page)" :key="q.id">
           <SurveyQuestionCard
             :question="q"
             :number="(orderIndex.get(q.id) ?? 0) + 1"
+            :can-move-up="qIndex > 0"
+            :can-move-down="qIndex < pageQuestions(page).length - 1"
             :selected="selectedId === q.id"
             :disabled="disabled"
             :condition-sources="conditionSourcesFor(q.id)"
@@ -857,6 +879,7 @@ defineExpose({ locateIssue, locateQuestion, locateCover });
             :drop-side="dropSideOf(q.id)"
             :survey-id="surveyId"
             :has-review="reviewQuestionIds?.includes(q.id)"
+            :ai-edited="editedQuestionIds?.includes(q.id)"
             @select="selectQuestion"
             @change="onQuestionChange"
             @change-type="(type) => onChangeType(q.id, type)"

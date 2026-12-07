@@ -20,6 +20,7 @@ import {
   Circle,
   Clock,
   Copy,
+  GitBranch,
   GripVertical,
   Hash,
   Image as ImageIcon,
@@ -27,6 +28,7 @@ import {
   Images,
   ListChecks,
   ListOrdered,
+  Plus,
   Rows3,
   Settings2,
   SlidersHorizontal,
@@ -72,6 +74,9 @@ const props = defineProps<{
   /** 图片选项上传/缩略图的认证侧通道；缺省（测试/纯展示）不渲染上传钮。 */
   surveyId?: string;
   hasReview?: boolean;
+  aiEdited?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
 }>();
 const emit = defineEmits<{
   select: [id: string];
@@ -185,6 +190,7 @@ function setTitle(value: string) {
 }
 
 function onTitleKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") {
     event.preventDefault();
     titleInput.value?.$el?.blur();
@@ -295,15 +301,38 @@ function onOptionFocus(event: FocusEvent) {
 // 首个字符输入时才提交为真实选项；Backspace/失焦且仍为空则丢弃。
 const pendingAfter = ref<number | null>(null);
 const pendingInput = ref<HTMLInputElement | null>(null);
+const pendingComposing = ref(false);
 
 function addOptionAfter(index: number) {
   if (!isOptionQuestion(props.question)) return;
   if (props.question.options.length >= 30) return;
+  pendingComposing.value = false;
   pendingAfter.value = index;
   void nextTick(() => pendingInput.value?.focus());
 }
 
+function appendOption() {
+  if (!isOptionQuestion(props.question)) return;
+  if (props.question.options.length >= 30) return;
+  const nextIndex = props.question.options.length;
+  const options = [
+    ...props.question.options,
+    { id: uid("o"), label: t("surveys.optionNumber", { n: nextIndex + 1 }) },
+  ];
+  emit(
+    "change",
+    { ...props.question, options } as SurveyQuestion,
+    `q:${props.question.id}:opt`,
+  );
+  void nextTick(() => {
+    const input = optionInputs.value[nextIndex];
+    input?.focus();
+    input?.select();
+  });
+}
+
 function commitPendingOption(value: string | undefined) {
+  if (pendingComposing.value) return;
   const at = pendingAfter.value;
   if (at === null) return;
   if (!isOptionQuestion(props.question)) return;
@@ -324,6 +353,12 @@ function commitPendingOption(value: string | undefined) {
   void nextTick(() => optionInputs.value[at + 1]?.focus());
 }
 
+function onPendingCompositionEnd(event: CompositionEvent) {
+  pendingComposing.value = false;
+  const target = event.target as HTMLInputElement | null;
+  commitPendingOption(target?.value);
+}
+
 function discardPendingOption() {
   const at = pendingAfter.value;
   if (at === null) return;
@@ -332,6 +367,7 @@ function discardPendingOption() {
 }
 
 function onPendingKeydown(event: KeyboardEvent) {
+  if (pendingComposing.value || event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") {
     event.preventDefault();
     return;
@@ -352,6 +388,7 @@ function removeOptionAt(index: number) {
 }
 
 function onOptionKeydown(index: number, event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Enter") {
     event.preventDefault();
     addOptionAfter(index);
@@ -463,6 +500,7 @@ function optionRef(el: unknown, index: number) {
     :class="{
       'q-card--selected': selected,
       'q-card--review': hasReview,
+      'q-card--ai-edited': aiEdited && !hasReview,
       'q-card--flash': flashing,
       'q-card--dragging': dragging,
       [`q-card--drop-${dropSide}`]: !!dropSide,
@@ -487,6 +525,14 @@ function optionRef(el: unknown, index: number) {
         <GripVertical :size="16" />
       </button>
       <span class="q-card__number">{{ number }}</span>
+      <span
+        v-if="question.showIf"
+        class="q-card__condition"
+        v-tooltip.top="t('surveys.displayRules')"
+      >
+        <GitBranch :size="12" />
+        <span>{{ t("surveys.conditionBadge") }}</span>
+      </span>
       <span
         v-if="issueMessage"
         class="q-card__issue"
@@ -531,7 +577,7 @@ function optionRef(el: unknown, index: number) {
           severity="secondary"
           variant="text"
           :aria-label="t('surveys.moveUp')"
-          :disabled="number === 1"
+          :disabled="canMoveUp !== undefined ? !canMoveUp : number === 1"
           v-tooltip.top="t('surveys.moveUp')"
           @click.stop="emit('move', -1)"
         >
@@ -541,6 +587,7 @@ function optionRef(el: unknown, index: number) {
           severity="secondary"
           variant="text"
           :aria-label="t('surveys.moveDown')"
+          :disabled="canMoveDown === false"
           v-tooltip.top="t('surveys.moveDown')"
           @click.stop="emit('move', 1)"
         >
@@ -715,12 +762,24 @@ function optionRef(el: unknown, index: number) {
               maxlength="200"
               :aria-label="t('surveys.optionNumber', { n: index + 2 })"
               @update:model-value="commitPendingOption"
+              @compositionstart="pendingComposing = true"
+              @compositionend="onPendingCompositionEnd"
               @keydown="onPendingKeydown"
               @blur="pendingAfter = null"
             />
           </div>
         </template>
-        <small class="opt-hint tw:text-muted">{{ t("surveys.optionEditHint") }}</small>
+        <div class="opt-footer mw-size-sm">
+          <Button
+            v-if="question.options.length < 30"
+            severity="secondary"
+            variant="text"
+            :icon="Plus"
+            :label="t('surveys.addOption')"
+            @click.stop="appendOption"
+          />
+          <small class="opt-hint tw:text-muted">{{ t("surveys.optionEditHint") }}</small>
+        </div>
       </template>
       <!-- 矩阵：行编辑器三族共用；列编辑器只有单/多选矩阵有（矩阵填空无列）。 -->
       <template v-else-if="
@@ -784,11 +843,13 @@ function optionRef(el: unknown, index: number) {
         aria-hidden="true"
       >
         <div v-if="question.type === 'scale'" class="preview-scale">
-          <label v-for="value in scaleValues" :key="value" class="preview-scale__item">
-            <RadioButton :name="`pv-${question.id}`" :value="value" :model-value="null" disabled :tabindex="-1" />
-            <span>{{ value }}</span>
-          </label>
-          <div class="preview-scale__labels tw:text-muted">
+          <div class="preview-scale__row">
+            <label v-for="value in scaleValues" :key="value" class="preview-scale__item">
+              <RadioButton :name="`pv-${question.id}`" :value="value" :model-value="null" disabled :tabindex="-1" />
+              <span>{{ value }}</span>
+            </label>
+          </div>
+          <div v-if="question.minLabel || question.maxLabel" class="preview-scale__labels tw:text-muted">
             <span>{{ question.minLabel }}</span>
             <span>{{ question.maxLabel }}</span>
           </div>
@@ -904,6 +965,32 @@ function optionRef(el: unknown, index: number) {
 }
 .q-card--review.q-card--selected {
   border-color: var(--color-brand-400);
+}
+.q-card--ai-edited {
+  border-color: var(--color-brand-300, var(--color-brand-400));
+  background: linear-gradient(105deg, var(--color-brand-surface, var(--color-bg-soft)), var(--elevation-2-surface) 52%);
+}
+.q-card--ai-edited::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: -1px;
+  width: 4px;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--color-brand-500, var(--color-brand-400));
+}
+.q-card__condition {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-50);
+  color: var(--color-brand-700);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 .q-card--flash {
   animation: q-card-flash 2s ease-out;
@@ -1044,15 +1131,23 @@ function optionRef(el: unknown, index: number) {
   flex-direction: column;
   gap: 8px;
 }
-.preview-scale__item {
+.preview-scale__row {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.preview-scale__item {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
 }
 .preview-scale__labels {
   display: flex;
   justify-content: space-between;
   gap: 16px;
+  font-size: var(--font-size-caption);
 }
 .opt-row {
   display: grid;
@@ -1120,6 +1215,13 @@ function optionRef(el: unknown, index: number) {
 .opt-input--default:not(:focus) { color: var(--color-text-secondary); }
 :deep(.opt-input:hover) { border-color: var(--color-border-subtle); }
 :deep(.opt-input:focus) { border-color: var(--color-brand-400); }
+.opt-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
 .opt-hint { font-size: var(--font-size-caption); }
 .subeditor {
   display: flex;

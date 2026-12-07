@@ -506,3 +506,72 @@ export const CreateResearchRunInputSchema = z
     path: ["modelId"],
   });
 export type CreateResearchRunInput = z.infer<typeof CreateResearchRunInputSchema>;
+
+// ── AI 模拟填写（合成数据批次）───────────────────────────────────────────────
+
+export const AiFillAttitudeBiasSchema = z.enum([
+  "balanced",
+  "positive",
+  "critical",
+  "polarized",
+]);
+export type AiFillAttitudeBias = z.infer<typeof AiFillAttitudeBiasSchema>;
+
+const QuotaQuestionIdSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+export const AiFillQuotaEntrySchema = z.strictObject({
+  questionId: QuotaQuestionIdSchema,
+  distribution: z.record(QuotaQuestionIdSchema, z.number().min(0).max(100)),
+});
+export type AiFillQuotaEntry = z.infer<typeof AiFillQuotaEntrySchema>;
+
+export const CreateAiFillBatchInputSchema = z.strictObject({
+  revisionId: IdSchema.optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  count: z.number().int().min(10).max(500).default(50),
+  populationPrompt: z.string().trim().max(1000).optional(),
+  quotas: z.array(AiFillQuotaEntrySchema).max(10).optional(),
+  attitudeBias: AiFillAttitudeBiasSchema.default("balanced"),
+  seed: z.number().int().min(0).max(0xffffffff).optional(),
+  acknowledgedDisclaimer: z.literal(true),
+});
+export type CreateAiFillBatchInput = z.infer<typeof CreateAiFillBatchInputSchema>;
+
+export const AiFillBatchStatusSchema = z.enum([
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+]);
+export type AiFillBatchStatus = z.infer<typeof AiFillBatchStatusSchema>;
+
+export const AiFillBatchConfigSchema = z.object({
+  populationPrompt: z.string().max(1000).optional(),
+  quotas: z.array(AiFillQuotaEntrySchema).max(10).optional(),
+  attitudeBias: AiFillAttitudeBiasSchema.default("balanced"),
+  seed: z.number().int().min(0).max(0xffffffff),
+  modelId: z.string().max(128).optional(),
+});
+export type AiFillBatchConfig = z.infer<typeof AiFillBatchConfigSchema>;
+
+export const AiFillBatchSummarySchema = z.object({
+  id: IdSchema,
+  surveyId: IdSchema,
+  revisionId: IdSchema,
+  name: z.string(),
+  status: AiFillBatchStatusSchema,
+  targetCount: z.number().int().positive(),
+  completedCount: z.number().int().nonnegative(),
+  failedCount: z.number().int().nonnegative(),
+  config: AiFillBatchConfigSchema,
+  errorMessage: z.string().nullable(),
+  researchDatasetId: IdSchema.nullable().optional(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+  completedAt: IsoDateTimeSchema.nullable(),
+});
+export type AiFillBatchSummary = z.infer<typeof AiFillBatchSummarySchema>;

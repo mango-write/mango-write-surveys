@@ -8,6 +8,7 @@ import Button from "@mango-write/ui-vue/components/Button";
 import Tag from "@mango-write/ui-vue/components/Tag";
 
 import type { SurveyRevisionSummary, SurveyStatus } from "../../contracts/index.js";
+import { formatSurveyDateTime } from "../lib/dataset.js";
 
 import SurveyStatusActions from "./SurveyStatusActions.vue";
 
@@ -18,6 +19,7 @@ defineProps<{
   canWrite: boolean;
   canDelete: boolean;
   busy?: boolean;
+  hideStatusActions?: boolean;
 }>();
 const emit = defineEmits<{
   change: [status: "published" | "paused"];
@@ -26,7 +28,7 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 function formatTime(value: string) {
-  return new Date(value).toLocaleString();
+  return formatSurveyDateTime(value);
 }
 </script>
 <template>
@@ -55,6 +57,7 @@ function formatTime(value: string) {
       </div>
     </div>
     <SurveyStatusActions
+      v-if="!hideStatusActions"
       class="versions-status"
       :status="status"
       :has-revision="!!currentRevisionId"

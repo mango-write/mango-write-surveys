@@ -209,12 +209,12 @@ describe("surveyTemplates", () => {
     expect(template.definition.description).toContain("不构成临床诊断");
   });
 
-  it("WHO-5：6 级为『所有时间…完全没有』，全部条目正向且描述写明 0–25 折算百分比", () => {
+  it("WHO-5：6 级按正向『完全没有…所有时间』对齐数值编码，全部条目正向且描述写明 0–25 折算百分比", () => {
     const template = templates.find((tpl) => tpl.id === "who5")!;
     const matrix = template.definition.questions[0]!;
     if (matrix.type !== "matrix_single") return;
-    expect(matrix.columns[0]!.label).toBe("所有时间");
-    expect(matrix.columns.at(-1)!.label).toBe("完全没有");
+    expect(matrix.columns[0]!.label).toBe("完全没有");
+    expect(matrix.columns.at(-1)!.label).toBe("所有时间");
     expect(template.definition.description).toContain("0–25");
     expect(template.definition.description).toContain("无反向题");
   });

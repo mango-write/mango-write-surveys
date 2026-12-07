@@ -314,33 +314,42 @@ export function fitOlsHc3(
 function varimax(loadings: Matrix): Matrix {
   const p = loadings.rows;
   const factors = loadings.columns;
-  let rotated = loadings.clone();
+  const rowNorms = Array.from({ length: p }, (_, i) =>
+    Math.sqrt(
+      Array.from({ length: factors }, (_, j) => loadings.get(i, j) ** 2).reduce((a, b) => a + b, 0),
+    ),
+  );
+  // Kaiser 行归一化后执行正交 Varimax 旋转，收敛后再乘回行范数以保持各题共同度 h² 不变。
+  const normalized = loadings.clone();
+  for (let i = 0; i < p; i += 1) {
+    const h = rowNorms[i]!;
+    if (h > 1e-12)
+      for (let j = 0; j < factors; j += 1) normalized.set(i, j, normalized.get(i, j) / h);
+  }
+  let rotated = normalized.clone();
   let previous = 0;
   for (let iteration = 0; iteration < 200; iteration += 1) {
-    const lambda = rotated.clone();
-    for (let i = 0; i < p; i += 1) {
-      const h2 = Math.sqrt(
-        Array.from({ length: factors }, (_, j) => lambda.get(i, j) ** 2).reduce((a, b) => a + b, 0),
-      );
-      if (h2 > 1e-12)
-        for (let j = 0; j < factors; j += 1) lambda.set(i, j, lambda.get(i, j) / h2);
-    }
-    const squared = lambda.clone();
+    const squared = rotated.clone();
     for (let i = 0; i < p; i += 1)
-      for (let j = 0; j < factors; j += 1) squared.set(i, j, lambda.get(i, j) ** 3);
+      for (let j = 0; j < factors; j += 1) squared.set(i, j, rotated.get(i, j) ** 3);
     const columnMeans = Array.from({ length: factors }, (_, j) =>
-      mean(Array.from({ length: p }, (_, i) => lambda.get(i, j) ** 2)),
+      mean(Array.from({ length: p }, (_, i) => rotated.get(i, j) ** 2)),
     );
-    const centered = lambda.clone();
+    const centered = rotated.clone();
     for (let i = 0; i < p; i += 1)
       for (let j = 0; j < factors; j += 1)
-        centered.set(i, j, lambda.get(i, j) * columnMeans[j]! / p);
-    const b = lambda.transpose().mmul(squared.sub(centered));
+        centered.set(i, j, rotated.get(i, j) * columnMeans[j]!);
+    const b = normalized.transpose().mmul(squared.sub(centered));
     const svd = new SingularValueDecomposition(b, { autoTranspose: true });
-    rotated = lambda.mmul(svd.leftSingularVectors.mmul(svd.rightSingularVectors.transpose()));
+    rotated = normalized.mmul(svd.leftSingularVectors.mmul(svd.rightSingularVectors.transpose()));
     const objective = svd.diagonal.reduce((a, b) => a + b, 0);
     if (previous !== 0 && objective < previous * (1 + 1e-10)) break;
     previous = objective;
+  }
+  for (let i = 0; i < p; i += 1) {
+    const h = rowNorms[i]!;
+    if (h > 1e-12)
+      for (let j = 0; j < factors; j += 1) rotated.set(i, j, rotated.get(i, j) * h);
   }
   return rotated;
 }
@@ -400,10 +409,10 @@ export function principalAxisEfa(values: number[][], factorCount: number): EfaRe
     communalities = next;
     if (change < 1e-9) break;
   }
+  if (factorCount > 1) loadings = varimax(loadings);
   const varianceExplained = Array.from({ length: factorCount }, (_, factor) =>
     Array.from({ length: p }, (_, row) => loadings.get(row, factor) ** 2).reduce((a, b) => a + b, 0) / p,
   );
-  if (factorCount > 1) loadings = varimax(loadings);
   return {
     kmo,
     bartlettChiSquare,

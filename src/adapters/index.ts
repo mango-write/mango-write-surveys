@@ -3,6 +3,7 @@ import type { SurveysPorts } from "../ports.js";
 
 import { createFsMedia, type FsMediaOptions } from "./fs-media.js";
 import {
+  createPgAiFillStorage,
   createPgStorage,
   initStandaloneSchema,
   runSurveyDdl,
@@ -15,7 +16,7 @@ import {
   standaloneAdminActor,
 } from "./simple-auth.js";
 
-export { createPgStorage, initStandaloneSchema, runSurveyDdl, standaloneDdlSql };
+export { createPgAiFillStorage, createPgStorage, initStandaloneSchema, runSurveyDdl, standaloneDdlSql };
 export type { StandaloneSurveysStorage };
 export { createFsMedia };
 export type { FsMediaOptions };

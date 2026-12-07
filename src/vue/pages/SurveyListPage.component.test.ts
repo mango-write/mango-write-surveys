@@ -169,12 +169,12 @@ describe("SurveyListPage（issue #217）", () => {
   it("状态筛选：切到已关闭只剩 closed 行，全部恢复", async () => {
     const { wrapper } = await mountList();
     const buttons = wrapper.findAll(".filter-option");
-    await buttons.find((b) => b.text() === t("surveys.status.closed"))!.trigger("click");
+    await buttons.find((b) => b.text().startsWith(t("surveys.status.closed")))!.trigger("click");
     await flushPromises();
     expect(rows(wrapper)).toHaveLength(1);
     expect(rows(wrapper)[0]!.text()).toContain("Beta 实验问卷");
 
-    await buttons.find((b) => b.text() === t("surveys.filterAll"))!.trigger("click");
+    await buttons.find((b) => b.text().startsWith(t("surveys.filterAll")))!.trigger("click");
     await flushPromises();
     expect(rows(wrapper)).toHaveLength(3);
   });
@@ -185,7 +185,7 @@ describe("SurveyListPage（issue #217）", () => {
       .find(`input[aria-label="${t("surveys.searchPlaceholder")}"]`)
       .setValue("Gamma");
     const buttons = wrapper.findAll(".filter-option");
-    await buttons.find((b) => b.text() === t("surveys.status.closed"))!.trigger("click");
+    await buttons.find((b) => b.text().startsWith(t("surveys.status.closed")))!.trigger("click");
     await flushPromises();
     expect(rows(wrapper)).toHaveLength(0);
     expect(wrapper.text()).toContain(t("surveys.noMatch"));

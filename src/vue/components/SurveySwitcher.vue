@@ -81,6 +81,10 @@ function select(id: string) {
   panel.value?.hide();
   host.navigate({ name: "surveys.detail", surveyId: id });
 }
+function viewAll() {
+  panel.value?.hide();
+  host.navigate({ name: "surveys.list" });
+}
 </script>
 <template>
   <span class="survey-switcher">
@@ -115,17 +119,17 @@ function select(id: string) {
           </Button>
         </div>
         <Button :label="t('surveys.switcher.all')" text severity="secondary"
-          @click="host.navigate({ name: 'surveys.list' })" />
+          @click="viewAll" />
       </div>
     </Popover>
   </span>
 </template>
 <style scoped>
-.survey-switcher { display: inline-flex; align-items: center; gap: .15rem; min-width: 0; }
-.switcher-back { font-size: .9rem; padding: .15rem .3rem; }
-.switcher-heading { margin: 0; min-width: 0; display: flex; }
+.survey-switcher { display: inline-flex; align-items: center; gap: .15rem; min-width: 0; flex: 0 1 auto; max-width: 100%; }
+.switcher-back { flex: none; font-size: .9rem; padding: .15rem .3rem; }
+.switcher-heading { margin: 0; min-width: 0; flex: 0 1 auto; display: flex; }
 .switcher-trigger {
-  display: inline-flex; align-items: center; gap: .3rem; min-width: 0; max-width: 14rem;
+  display: inline-flex; align-items: center; gap: .3rem; min-width: 0; max-width: 100%;
   margin: 0; padding: .1rem .4rem; border: none; border-radius: var(--radius-sm);
   font-size: var(--font-size-title-sm, 14px); font-weight: 600; color: inherit;
   background: none; cursor: pointer; text-align: start;

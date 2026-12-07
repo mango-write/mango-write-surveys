@@ -347,11 +347,42 @@ describe("useSurveyReviewSession request", () => {
     expect(errors).toEqual(["surveys.assistant.requestFailed"]);
   });
 
+  it("宿主提供 dockSkill 时只挂载 survey-review 技能胶囊与提示词，不自动发送", async () => {
+    const { session, copilot } = makeHarness();
+    const dockSkill = vi.fn();
+    (copilot as { dockSkill?: typeof dockSkill }).dockSkill = dockSkill;
+    await session.request();
+    expect(dockSkill).toHaveBeenCalledWith("survey-review", {
+      label: "surveys.assistant.review",
+      prompt: "surveys.assistant.reviewRequest",
+      replace: true,
+    });
+    expect(copilot.sendPrompt).not.toHaveBeenCalled();
+  });
+
   it("宿主没有 sendPrompt：短意图填入输入框并聚焦", async () => {
     const { session, copilot, prompts } = makeHarness();
     copilot.sendPrompt = undefined;
     await session.request();
     expect(prompts).toEqual(["surveys.assistant.reviewRequest"]);
     expect(copilot.focusComposer).toHaveBeenCalled();
+  });
+
+  it("discardAll 逐条忽略全部建议并清空报告；中途失败仍保留已同步服务端态", async () => {
+    const { session, api, warns } = makeHarness();
+    session.receive(report({ findings: [F1, F2] }));
+    await session.discardAll();
+    expect(api.dismissReviewFinding).toHaveBeenCalledTimes(2);
+    expect(session.report.value).toBeNull();
+    expect(warns).toHaveLength(0);
+
+    api.dismissReviewFinding.mockReset();
+    api.dismissReviewFinding
+      .mockResolvedValueOnce(detail(2, report({ findings: [F2] })))
+      .mockRejectedValueOnce(new SurveysApiError(500, "server", null));
+    session.receive(report({ operationId: "review-op-2", findings: [F1, F2] }));
+    await session.discardAll();
+    expect(session.report.value?.findings.map((item) => item.id)).toEqual(["f2"]);
+    expect(warns).toEqual(["surveys.assistant.requestFailed"]);
   });
 });

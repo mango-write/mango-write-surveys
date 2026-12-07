@@ -453,8 +453,8 @@ it("quota-full landing disables start with a plain hint, and submit failure name
     quotaReached: true,
   });
   const w = await render();
-  const start = w.findAll("button").find((b) => b.text() === "开始填写")!;
-  expect(start.attributes("disabled")).toBeDefined();
+  const start = w.findAll("button").find((b) => b.text() === "开始填写");
+  expect(start).toBeUndefined();
   expect(w.text()).toContain("回收名额已满");
   w.unmount();
 

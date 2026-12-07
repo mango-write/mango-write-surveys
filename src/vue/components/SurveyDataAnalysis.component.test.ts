@@ -179,9 +179,9 @@ describe("per-question summary tab (issue #217)", () => {
   it("defaults to the summary view and renders the loaded revision scope", async () => {
     const { wrapper } = render("data");
     await flushPromises();
-    // 默认摘要：0–1 有序变量按量表分布卡呈现（真实题型 scale，不 NPS 化）。
+    // 默认摘要：0–1 有序变量按量表分布卡呈现（真实题型 scale，不 NPS 化）；版本选择已上移至顶栏全局。
     expect(wrapper.findComponent(SurveyResponseSummary).exists()).toBe(true);
-    expect(wrapper.findComponent({ name: "MwSelect" }).props("modelValue")).toBe(revision);
+    expect(wrapper.findComponent(SurveyResponseSummary).props("revisionNumber")).toBe(1);
     expect(wrapper.text()).toContain("Score");
     expect(wrapper.findAll("tbody tr")).toHaveLength(0);
     wrapper.unmount();
@@ -218,9 +218,10 @@ describe("lifecycle badge sync (issue #217)", () => {
     expect(wrapper.emitted("responses-loaded")).toEqual([
       [{ revisionId: revision, count: 2 }],
     ]);
-    // 刷新按钮同路径：再上报一次。
+    // 刷新按钮同路径：同步触发工作台计数刷新并重新拉取数据。
     await wrapper.find('button[aria-label="刷新数据"]').trigger("click");
     await flushPromises();
+    expect(wrapper.emitted("refresh")).toHaveLength(1);
     expect(wrapper.emitted("responses-loaded")!.at(-1)).toEqual([
       { revisionId: revision, count: 2 },
     ]);
@@ -279,7 +280,7 @@ describe("summary follows the published definition's question types (issue #217 
     const card = wrapper.findComponent(SurveyResponseSummary).find(".summary-card");
     expect(card.find(".summary-kind").text()).toBe("量表");
     expect(card.find(".nps-segments").exists()).toBe(false);
-    expect(card.find(".summary-metric").text()).toBe("9均值");
+    expect(card.find(".q-card__badge").text()).toBe("9均值");
     wrapper.unmount();
   });
 
@@ -332,16 +333,58 @@ it("excludes selected rows with a reason, then restores them in place", async ()
     .find((b) => b.text() === "排除样本")!
     .trigger("click");
   await flushPromises();
-  // 样本状态列就地标记；排除清单带理由、可就地恢复。
+  // 样本状态列就地标记；排除芯片实时更新、可就地恢复。
   expect(wrapper.find("tbody tr").text()).toContain("已排除");
   expect(wrapper.text()).toContain("重复作答");
-  expect(wrapper.text()).toContain("排除 1 份");
+  expect(wrapper.text()).toContain("已排除 (1)");
   await wrapper
     .findAll('button[aria-label="恢复样本"]')[0]!
     .trigger("click");
   await flushPromises();
   expect(wrapper.find("tbody tr").text()).toContain("保留");
   expect(wrapper.text()).not.toContain("重复作答");
+  // 变量字典由独立图标按钮弹窗打开，不占主视图 Tab 且不混进导出下拉。
+  expect(wrapper.findAll("button").some((b) => b.text() === "查看变量字典")).toBe(false);
+  expect(wrapper.find('button[aria-label="查看变量字典"]').exists()).toBe(true);
+  wrapper.unmount();
+});
+
+it("在数据工具条下一行展示独立紧凑质量提示条：支持 1 步一键排除与就地撤销", async () => {
+  const ordinalVars = [
+    { id: "q1", label: "Q1", kind: "ordinal" as const, options: [{ id: "1", label: "1" }, { id: "5", label: "5" }] },
+    { id: "q2", label: "Q2", kind: "ordinal" as const, options: [{ id: "1", label: "1" }, { id: "5", label: "5" }] },
+    { id: "q3", label: "Q3", kind: "ordinal" as const, options: [{ id: "1", label: "1" }, { id: "5", label: "5" }] },
+  ];
+  const scaleDefinition: SurveyDefinition = {
+    ...definition,
+    questions: [
+      { id: "q1", type: "scale", title: "Q1", required: false, min: 1, max: 5 },
+      { id: "q2", type: "scale", title: "Q2", required: false, min: 1, max: 5 },
+      { id: "q3", type: "scale", title: "Q3", required: false, min: 1, max: 5 },
+    ],
+    pages: [{ id: "p1", title: "", questionIds: ["q1", "q2", "q3"] }],
+  };
+  const { wrapper } = render("data", {
+    variables: ordinalVars,
+    publishedDefinition: scaleDefinition,
+    responses: [
+      response("straight-1", { q1: 5, q2: 5, q3: 5 }),
+      response("normal-1", { q1: 1, q2: 5, q3: 1 }),
+    ],
+  });
+  await flushPromises();
+  const strip = wrapper.find(".data-quality-strip");
+  expect(strip.exists()).toBe(true);
+  expect(strip.text()).toContain("1 份疑似无效");
+  expect(strip.text()).toContain("1 直线");
+
+  await strip.findAll("button").find((b) => b.text() === "一键排除")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.find(".data-quality-strip.is-done").text()).toContain("已排除 1 份疑似无效");
+
+  await wrapper.find(".data-quality-strip").findAll("button").find((b) => b.text() === "撤销")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.find(".data-quality-strip").text()).toContain("1 份疑似无效");
   wrapper.unmount();
 });
 
@@ -406,7 +449,7 @@ it("export goes through the host transport download with the revision id", async
   await flushPromises();
   expect(mocks.download).toHaveBeenCalledWith(
     `/api/surveys/${id}/export?revisionId=${revision}`,
-    "survey.csv",
+    "survey_v1_raw.csv",
   );
   wrapper.unmount();
 });
@@ -435,7 +478,7 @@ it("keeps published answers and question types when the draft deletes or retarge
   });
   await flushPromises();
   expect(wrapper.find(".summary-kind").text()).toBe("量表");
-  expect(wrapper.find(".summary-metric").text()).toBe("9均值");
+  expect(wrapper.find(".q-card__badge").text()).toBe("9均值");
   expect(wrapper.text()).toContain("published answer");
   await wrapper.findAll("button").find((b) => b.text() === "答卷列表")!.trigger("click");
   await flushPromises();
@@ -471,12 +514,95 @@ it("projects an older selected revision independently of the current publication
     },
   }, host);
   await flushPromises();
-  const select = wrapper.findComponent({ name: "MwSelect" });
-  select.vm.$emit("update:modelValue", revision);
+  // 全局顶栏切版本经 revisionId prop 驱动重载。
+  await wrapper.setProps({ revisionId: revision });
   await flushPromises();
-  expect(select.props("modelValue")).toBe(revision);
   expect(wrapper.emitted("revision-change")!.at(-1)).toEqual([revision]);
   expect(wrapper.text()).toContain("old retained answer");
   expect(request.mock.calls.filter(([path]) => path.includes(`revisionId=${revision}`))).toHaveLength(2);
+  wrapper.unmount();
+});
+
+it("高缺失题可直达「应答未答」筛选列表，自动排除跳题样本并支持返回原题", async () => {
+  const branchedDef: SurveyDefinition = {
+    ...definition,
+    questions: [
+      {
+        id: "gate",
+        type: "single",
+        title: "是否使用过",
+        required: false,
+        options: [
+          { id: "yes", label: "是" },
+          { id: "no", label: "否" },
+        ],
+      },
+      {
+        id: "detail",
+        type: "single",
+        title: "具体体验",
+        required: false,
+        showIf: { questionId: "gate", op: "eq", value: "yes" },
+        options: [
+          { id: "good", label: "好" },
+          { id: "bad", label: "差" },
+        ],
+      },
+    ],
+    pages: [{ id: "p1", title: "", questionIds: ["gate", "detail"] }],
+  };
+  const branchedVars = [
+    {
+      id: "gate",
+      label: "是否使用过",
+      kind: "categorical" as const,
+      options: [
+        { id: "yes", label: "是" },
+        { id: "no", label: "否" },
+      ],
+    },
+    {
+      id: "detail",
+      label: "具体体验",
+      kind: "categorical" as const,
+      options: [
+        { id: "good", label: "好" },
+        { id: "bad", label: "差" },
+      ],
+    },
+  ];
+  // 5 份走到 detail（2 份已答、3 份未答 = 60% 高缺失），另有 5 份被跳题（not_displayed）。
+  const responses = [
+    response("r1", { gate: "yes", detail: "good" }),
+    response("r2", { gate: "yes", detail: "bad" }),
+    response("r3", { gate: "yes" }),
+    response("r4", { gate: "yes" }),
+    response("r5", { gate: "yes" }),
+    response("r6", { gate: "no" }),
+    response("r7", { gate: "no" }),
+    response("r8", { gate: "no" }),
+    response("r9", { gate: "no" }),
+    response("r10", { gate: "no" }),
+  ];
+  const { wrapper } = render("data", {
+    responses,
+    variables: branchedVars,
+    publishedDefinition: branchedDef,
+  });
+  await flushPromises();
+  const viewBtn = wrapper.find(".finding-flag-action");
+  expect(viewBtn.exists()).toBe(true);
+  await viewBtn.trigger("click");
+  await flushPromises();
+  // 只显示 3 份应答未答，5 份跳题未展示不混入。
+  expect(wrapper.find(".missing-filter-banner").text()).toContain("具体体验");
+  expect(wrapper.findAll("tbody tr")).toHaveLength(3);
+  await wrapper
+    .find(".missing-filter-banner")
+    .findAll("button")
+    .find((b) => b.text() === "返回原题")!
+    .trigger("click");
+  await flushPromises();
+  expect(wrapper.findComponent(SurveyResponseSummary).exists()).toBe(true);
   wrapper.unmount();
 });

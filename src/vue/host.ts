@@ -54,6 +54,8 @@ export interface SurveysCopilotContextRef {
 export interface SurveysCopilotHandlers {
   /** survey_edit 由工作区页重放 ops，survey_create 由收帧页导航。 */
   onSurveyDeliveryFrame?: (delivery: ToolSurveyDelivery) => void;
+  /** 发送前前置钩子（如设计态发送前 flush 未落盘改动）；返回 false 中止发送。 */
+  onBeforeSend?: (payload: { skillId?: string; content: string }) => boolean | void | Promise<boolean | void>;
 }
 
 /** 问卷页写入右岛的承载资源；卸载/换卷后迟到的帧据此拒收。 */
@@ -62,19 +64,28 @@ export interface SurveysCopilotSurface {
   id: string;
 }
 
-/** 页面配置的 Copilot 面板场景动作。结构与主仓通用契约（CopilotSurfaceAction）
- *  一致的判别联合：prompt 分支走宿主既有发送管线（sendAgentEdit 同源，
- *  toolNames 收窄）；run 分支是页面本地回调，返回 Promise 让宿主可跟踪完成。
- *  至多一个 primary，面板不做强制。 */
+/** 页面配置的 Copilot 面板场景动作（口径 D10：快捷按钮只挂技能胶囊或预填，不暗自直发）。
+ *  结构与主仓通用契约（CopilotSurfaceAction）一致的判别联合。 */
 export type SurveysCopilotSurfaceAction =
   | {
       /** 页面内稳定的 id（渲染 key 与测试定位用），不需要跨页全局唯一。 */
       id: string;
       label: string;
       primary?: boolean;
-      /** 点击后作为消息内容发送的 prompt（不写入 composer）。 */
+      /** 挂载到输入框的技能 id（点击挂胶囊、不自动发送）。 */
+      skillId: string;
+      /** 可选预填到输入框的提示词（用户可编辑或清空后直接发送）。 */
+      prompt?: string;
+      toolNames?: string[];
+      run?: never;
+    }
+  | {
+      id: string;
+      label: string;
+      primary?: boolean;
+      /** 仅预填到输入框，交由用户确认发送。 */
       prompt: string;
-      skillId?: string;
+      skillId?: never;
       toolNames?: string[];
       run?: never;
     }
@@ -83,9 +94,9 @@ export type SurveysCopilotSurfaceAction =
       label: string;
       primary?: boolean;
       prompt?: never;
+      skillId?: never;
       toolNames?: never;
-      /** 页面本地回调：由页面自律保证幂等/防重（如经 reviewSession 的 busy 闸）；
-       *  透出返回的 Promise，宿主可跟踪动作完成。 */
+      /** 仅限纯本地非对话回调；不得用于绕过输入框直发消息。 */
       run: () => void | Promise<void>;
     };
 
@@ -117,6 +128,8 @@ export interface SurveysCopilotHost {
   /** 预填对话输入框并聚焦（列表页「AI 生成」入口）。 */
   fillComposer(text: string): void;
   focusComposer(): void;
+  /** 挂载技能胶囊到输入框并聚焦（可选预填提示词，绝不自动发送）。 */
+  dockSkill?(skillId: string, options?: { label?: string; prompt?: string; replace?: boolean }): void;
   sendPrompt?(text: string, toolNames?: string[], options?: { skillId?: string }): Promise<void>;
   /** 页面按 scope 注册面板呈现（空态文案/场景动作/composer 占位）；undefined =
    *  清除。换 scope/换页由页面重新注册；页面失活/卸载后的清理归 releasePageState。 */

@@ -29,6 +29,20 @@ export interface SurveyDatasetRow {
   responseId: string;
   values: Record<string, SurveyDatasetValue>;
   missing: Record<string, "unanswered" | "not_displayed">;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+}
+
+export interface SurveyDatasetConstruct {
+  id: string;
+  label: string;
+  questionIds: string[];
+  scoring?: {
+    method: "mean" | "sum";
+    reverseVariableIds: string[];
+    minValid: number;
+  };
 }
 
 export interface SurveyDataset {
@@ -38,8 +52,36 @@ export interface SurveyDataset {
   variables: SurveyDatasetVariable[];
   rows: SurveyDatasetRow[];
   responseCount: number;
+  constructs?: SurveyDatasetConstruct[];
   /** questionId → 该定义的真实题型；摘要按它判型，缺失时回落形状推断。 */
   questionTypes?: Record<string, SurveyQuestionType>;
+}
+
+/** 统一本地日期格式：YYYY-MM-DD（避免中文界面出现易混淆的 DD/MM/YYYY）。 */
+export function formatSurveyDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatSurveyDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${formatSurveyDate(iso)} ${hh}:${mm}`;
+}
+
+export function formatDurationSeconds(ms: number | undefined): string {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
+  const sec = Math.round(ms / 1000);
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem ? `${min}m ${rem}s` : `${min}m`;
 }
 
 /** 答卷列表里标记的样本排除；研究面板经扩展缝原样承接进配方。 */
@@ -68,6 +110,19 @@ export function buildSurveyDataset(input: {
   responses: SurveyResponseView[];
 }): SurveyDataset {
   const { definition } = input;
+  const constructs = definition.researchDesign?.constructs?.map((item) => ({
+    id: item.id,
+    label: item.label,
+    questionIds: [...item.questionIds],
+    ...(item.scoring
+      ? {
+          scoring: {
+            ...item.scoring,
+            reverseVariableIds: [...item.scoring.reverseVariableIds],
+          },
+        }
+      : {}),
+  }));
   return {
     surveyId: input.surveyId,
     revisionId: input.revisionId,
@@ -75,6 +130,7 @@ export function buildSurveyDataset(input: {
     variables: input.variables,
     rows: input.responses.map((response) => projectRow(definition, response)),
     responseCount: input.responses.length,
+    ...(constructs?.length ? { constructs } : {}),
     questionTypes: Object.fromEntries(
       definition.questions.map((question) => [question.id, question.type]),
     ),
@@ -108,5 +164,12 @@ function projectRow(
       if (value !== null) values[variable.id] = value;
     }
   }
-  return { responseId: response.id, values, missing };
+  return {
+    responseId: response.id,
+    values,
+    missing,
+    startedAt: response.startedAt,
+    completedAt: response.completedAt,
+    durationMs: response.durationMs,
+  };
 }

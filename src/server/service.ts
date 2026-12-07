@@ -275,14 +275,20 @@ export function createSurveysService(ports: SurveysPorts) {
   }
 
   async function detailFrom(access: SurveyAccess): Promise<SurveyDetail> {
-    const [startedCount, revisions, review] = await Promise.all([
+    const currentRevisionId = access.survey.currentRevisionId;
+    const [startedCount, currentCompletedCount, revisions, review] = await Promise.all([
       // 作答会话与答卷共用存储行：不过滤 finished 才是「已开始」的口径。
       storage.countStarted(access.survey.id),
+      // 发放配额按当前采集版本计数（与 collection.ts:80 一致），多版本时不用整卷累计覆盖当前版本进度。
+      currentRevisionId && typeof storage.countFinished === "function"
+        ? storage.countFinished(access.survey.id, currentRevisionId)
+        : Promise.resolve(access.survey.completedCount),
       storage.listRevisions(access.survey.id),
       storage.findReview(access.survey.id),
     ]);
     return {
       ...toSummary(access.survey),
+      completedCount: currentCompletedCount,
       startedCount,
       definition: asDefinition(access.survey.draftJson),
       revisions: revisions.map((r) => ({
