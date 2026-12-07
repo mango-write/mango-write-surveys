@@ -383,17 +383,6 @@ export function buildCollectionPulse(
   };
 }
 
-function numericOptionBounds(variable: SurveyDatasetVariable): { min: number; max: number } | null {
-  const opts = variable.options ?? [];
-  if (!opts.length) return null;
-  const nums: number[] = [];
-  for (const o of opts) {
-    if (!/^-?\d+(\.\d+)?$/.test(o.id)) return null;
-    nums.push(Number(o.id));
-  }
-  return { min: Math.min(...nums), max: Math.max(...nums) };
-}
-
 export function buildConstructOverview(dataset: SurveyDataset): ConstructOverview | null {
   const constructs = dataset.constructs ?? [];
   if (!constructs.length) return null;
@@ -433,7 +422,12 @@ export function buildConstructOverview(dataset: SurveyDataset): ConstructOvervie
     let uniformMax: number | null = null;
 
     for (const v of matchedVars) {
-      const b = numericOptionBounds(v);
+      // 与导出（export-spss.ts）和统计引擎（research-data/analysis.ts）统一口径：
+      // ordinal 按选项序位 1..k 计分并支持反向 k+1-pos，number 按原值计分且不可反向。
+      const b =
+        v.kind === "ordinal" && (v.options?.length ?? 0) >= 2
+          ? { min: 1, max: v.options!.length }
+          : null;
       if (!b) {
         allBounded = false;
         continue;
@@ -476,12 +470,15 @@ export function buildConstructOverview(dataset: SurveyDataset): ConstructOvervie
         if (row.missing[v.id]) continue;
         const raw = row.values[v.id];
         if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
-        if (reverseSet.has(v.id)) {
-          const b = boundsByVar.get(v.id)!;
-          vals.push(b.min + b.max - raw);
-        } else {
+        if (v.kind === "number") {
           vals.push(raw);
+          continue;
         }
+        const options = v.options ?? [];
+        const at = options.findIndex((option) => option.id === String(raw));
+        if (at === -1) continue;
+        const pos = at + 1;
+        vals.push(reverseSet.has(v.id) ? options.length + 1 - pos : pos);
       }
       if (vals.length < minValid) continue;
       const sum = vals.reduce((acc, x) => acc + x, 0);

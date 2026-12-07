@@ -113,7 +113,8 @@ function openMenu(event: Event, item: ConstructScoreSummary) {
             @click="openMenu($event, item)"
           >
             <span v-if="relatedRunCount(item) > 0" class="construct-analyze-btn__count">{{ relatedRunCount(item) }}</span>
-            <ArrowUpRight :size="14" aria-hidden="true" />
+            <span v-else>{{ t("surveys.quality.analyzeVariable") }}</span>
+            <ArrowUpRight :size="13" aria-hidden="true" />
           </button>
         </span>
       </div>

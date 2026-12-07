@@ -524,6 +524,9 @@ const copilotContextRefs = computed(() => {
     const stageLabel = t(stage.value === "data" ? "surveys.stage.data" : "surveys.stage.analysis");
     const parts = [stageLabel];
     if (revNo) parts.push(`v${revNo}`);
+    if (activeRevId && activeRevId !== current.currentRevisionId) {
+      parts.push(`revisionId:${activeRevId}`);
+    }
     parts.push(
       activeDataSource.value.syntheticBatchId
         ? t("surveys.copilot.contextSourceSynthetic", {

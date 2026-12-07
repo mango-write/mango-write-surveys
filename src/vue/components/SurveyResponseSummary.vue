@@ -788,7 +788,10 @@ function visibleTextCount(s: QuestionSummary): number {
                     <span v-if="relatedRunsForEntry(entry).length > 0" class="q-analyze-trigger__count">
                       {{ relatedRunsForEntry(entry).length }}
                     </span>
-                    <ArrowUpRight :size="14" aria-hidden="true" />
+                    <span v-else class="q-analyze-trigger__label">
+                      {{ t("surveys.quality.analyzeVariable") }}
+                    </span>
+                    <ArrowUpRight :size="13" aria-hidden="true" />
                   </button>
                 </div>
               </header>
@@ -1329,21 +1332,23 @@ function visibleTextCount(s: QuestionSummary): number {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   height: 26px;
   min-width: 26px;
-  padding: 0 5px;
-  border: 1px solid transparent;
+  padding: 0 7px;
+  border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 .q-analyze-trigger:hover {
+  border-color: var(--color-border-strong);
   background: var(--color-surface-muted);
   color: var(--color-text-primary);
 }
@@ -1352,6 +1357,7 @@ function visibleTextCount(s: QuestionSummary): number {
   border-color: rgb(var(--color-brand-500-rgb) / 0.24);
   background: rgb(var(--color-brand-500-rgb) / 0.08);
   color: var(--color-brand-700);
+  font-weight: 600;
 }
 .q-analyze-trigger.is-has-runs:hover {
   background: rgb(var(--color-brand-500-rgb) / 0.14);

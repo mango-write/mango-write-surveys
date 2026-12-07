@@ -1148,9 +1148,9 @@ watch(
         <Menu ref="exportMenu" :model="exportItems" popup />
       </div>
     </div>
-    <!-- 同屏提示互斥：至多渲染 1 条（错误 > 进行中任务 > 样本质量微提示），绝不堆叠。 -->
-    <Message v-if="failed" severity="error" :closable="false">
-      {{ t("surveys.analysisFailed") }}
+    <!-- 同屏提示互斥：至多渲染 1 条（错误 > 进行中任务 > 样本质量微提示），绝不堆叠；空态失败交由 AsyncSlot 承接，不双重报错。 -->
+    <Message v-if="failed && dataset" severity="error" :closable="false">
+      {{ mode === "data" ? t("surveys.research.loadFailed") : t("surveys.analysisFailed") }}
     </Message>
     <Message v-else-if="runningBatch" severity="info" :closable="false">
       <div class="data-context__running-wrap">
@@ -1258,7 +1258,7 @@ watch(
       skeleton="list"
       empty-title="surveys.publishFirst"
       empty-hint="surveys.publishFirstHint"
-      error-title="surveys.requestFailed"
+      error-title="surveys.research.loadFailed"
       @retry="load"
     >
       <template #empty-action>
@@ -1347,7 +1347,7 @@ watch(
 .data-analysis {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 .data-context,
@@ -1360,8 +1360,8 @@ watch(
 .data-context {
   justify-content: space-between;
   flex-wrap: wrap;
-  row-gap: 8px;
-  min-height: 36px;
+  row-gap: 6px;
+  min-height: 32px;
 }
 .data-context__scope {
   min-width: 0;

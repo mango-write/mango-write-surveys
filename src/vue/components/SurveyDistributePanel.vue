@@ -242,7 +242,7 @@ function confirmLimit() {
 
 <style scoped>
 .collect-strip {
-  padding: 8px 14px;
+  padding: 6px 12px;
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
   background: var(--elevation-2-surface);
