@@ -212,14 +212,25 @@ const heading = computed(() => {
   display: grid;
   gap: 6px;
   padding: 10px 14px;
-  border-left: 3px solid var(--color-warning-600);
-  background: var(--color-bg-soft);
+  border: var(--border-width, 1px) solid var(--border-subtle, var(--color-border-subtle));
+  background: var(--fill-subtle, var(--color-bg-soft));
   border-radius: var(--radius-sm, 6px);
 }
 .review-finding__evidence > span {
-  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary, var(--color-text-secondary));
   font-size: var(--font-size-caption);
   font-weight: 600;
+}
+.review-finding__evidence > span::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full, 999px);
+  background: var(--warning, var(--color-warning-600));
+  flex: none;
 }
 .review-finding__evidence p {
   margin: 0;
