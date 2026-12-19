@@ -950,35 +950,25 @@ function optionRef(el: unknown, index: number) {
   box-shadow: var(--elevation-2-shadow), var(--effect-focus-ring);
 }
 .q-card--review {
-  border-color: var(--color-warning-500);
-  background: linear-gradient(105deg, var(--color-warning-surface), var(--elevation-2-surface) 52%);
-}
-.q-card--review::before {
-  content: "";
-  position: absolute;
-  top: 16px;
-  bottom: 16px;
-  left: -1px;
-  width: 4px;
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-  background: var(--color-warning-500);
+  border-color: var(--border-default, var(--color-border-strong));
+  background-color: var(--elevation-2-surface);
+  background-image: radial-gradient(
+    360px 120px at 0% 0%,
+    color-mix(in srgb, var(--warning, var(--color-warning-500)) 12%, transparent),
+    transparent 72%
+  );
 }
 .q-card--review.q-card--selected {
   border-color: var(--color-brand-400);
 }
 .q-card--ai-edited {
-  border-color: var(--color-brand-300, var(--color-brand-400));
-  background: linear-gradient(105deg, var(--color-brand-surface, var(--color-bg-soft)), var(--elevation-2-surface) 52%);
-}
-.q-card--ai-edited::before {
-  content: "";
-  position: absolute;
-  top: 16px;
-  bottom: 16px;
-  left: -1px;
-  width: 4px;
-  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-  background: var(--color-brand-500, var(--color-brand-400));
+  border-color: var(--border-default, var(--color-border-strong));
+  background-color: var(--elevation-2-surface);
+  background-image: radial-gradient(
+    360px 120px at 0% 0%,
+    color-mix(in srgb, var(--accent, var(--color-brand-500)) 11%, transparent),
+    transparent 72%
+  );
 }
 .q-card__condition {
   display: inline-flex;
