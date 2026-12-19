@@ -152,7 +152,7 @@ describe("@mango-write/surveys/dsh 兼容适配层", () => {
   it("锁版 dsh 实际加载包根 manifest 并合成带遥测防护的 sdk profile", async () => {
     const { loadProfileDirectory, composeEntries } = await lockedDshAppBoot();
     const dshManifest = JSON.parse(readFileSync(DSH_PACKAGE_JSON, "utf8"));
-    expect(dshManifest.version).toBe("0.2.2-rc.4");
+    expect(dshManifest.version).toBe("0.3.0-rc.4");
 
     const temp = mkdtempSync(join(tmpdir(), "surveys-dsh-profile-"));
     try {
