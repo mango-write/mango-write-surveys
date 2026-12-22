@@ -518,7 +518,7 @@ const rankingRows = computed(() => {
   background: var(--color-bg-soft);
   color: var(--color-text-secondary);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -537,7 +537,7 @@ const rankingRows = computed(() => {
 }
 .rank-badge {
   font-size: var(--font-size-body-sm);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--color-text-primary);
 }
 .ranking-first {

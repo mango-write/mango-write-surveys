@@ -1187,7 +1187,7 @@ function visibleTextCount(s: QuestionSummary): number {
   align-items: baseline;
   gap: 6px;
   flex-wrap: wrap;
-  color: var(--color-warning-700);
+  color: var(--warning-text);
   font-size: var(--font-size-body-sm);
   font-variant-numeric: tabular-nums;
 }
@@ -1196,8 +1196,7 @@ function visibleTextCount(s: QuestionSummary): number {
 }
 .kpi-quality__meta {
   font-size: 11.5px;
-  color: var(--color-warning-700);
-  opacity: 0.85;
+  color: var(--warning-text);
 }
 .kpi-quality__actions {
   display: flex;
@@ -1250,7 +1249,7 @@ function visibleTextCount(s: QuestionSummary): number {
 }
 .chapter-divider__title {
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--color-text-secondary);
   white-space: nowrap;
 }
@@ -1345,12 +1344,16 @@ function visibleTextCount(s: QuestionSummary): number {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
 }
 .q-analyze-trigger:hover {
   border-color: var(--color-border-strong);
   background: var(--color-surface-muted);
   color: var(--color-text-primary);
+}
+.q-analyze-trigger:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 .q-analyze-trigger.is-has-runs {
   padding: 0 7px;
@@ -1411,10 +1414,14 @@ function visibleTextCount(s: QuestionSummary): number {
   font-size: var(--font-size-body-sm);
   text-align: left;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 .analyze-menu__item:hover {
   background: var(--color-surface-muted);
+}
+.analyze-menu__item:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: -2px;
 }
 .analyze-menu__item--ai {
   color: var(--color-brand-700);
@@ -1490,13 +1497,33 @@ function visibleTextCount(s: QuestionSummary): number {
 .finding-flag-action {
   border: 0;
   padding: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--color-warning-700);
+  color: var(--warning-text);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+.finding-flag-action:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+@media (pointer: coarse) {
+  .q-analyze-trigger {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+  }
+  .analyze-menu__item,
+  .finding-flag-action {
+    min-height: var(--hit-min);
+  }
+  .finding-flag-action {
+    display: inline-flex;
+    align-items: center;
+    padding-inline: var(--space-1);
+  }
 }
 .q-card__flag-muted {
   color: var(--color-text-tertiary);

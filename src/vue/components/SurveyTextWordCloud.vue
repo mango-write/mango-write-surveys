@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { use } from "echarts/core";
 import type { EChartsOption } from "echarts";
@@ -10,6 +10,7 @@ import {
   type ResearchChartSpec,
   type SurveyChartViewStyle,
 } from "../../research/chart-spec.js";
+import { useDarkTheme } from "../composables/useDarkTheme.js";
 import { extractTextWords } from "../lib/text-words.js";
 import type { TextEntry } from "../lib/summary.js";
 import SurveyResearchChart from "./SurveyResearchChart.vue";
@@ -20,6 +21,7 @@ const props = defineProps<{
 }>();
 const { t } = useI18n();
 
+const rootEl = ref<HTMLElement | null>(null);
 const ready = ref(false);
 const defaultStyle = createSurveyChartStyle({
   theme: "screen",
@@ -29,31 +31,9 @@ const defaultStyle = createSurveyChartStyle({
   showHeader: false,
 });
 const chartStyle = ref<SurveyChartViewStyle>({ ...defaultStyle });
-const isDarkTheme = ref(
-  typeof document !== "undefined" &&
-    document.documentElement.getAttribute("data-theme") === "dark",
-);
-let themeObserver: MutationObserver | null = null;
-
-function attachThemeObserver() {
-  if (themeObserver || typeof MutationObserver === "undefined" || typeof document === "undefined") return;
-  isDarkTheme.value = document.documentElement.getAttribute("data-theme") === "dark";
-  themeObserver = new MutationObserver(() => {
-    isDarkTheme.value = document.documentElement.getAttribute("data-theme") === "dark";
-  });
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
-  });
-}
-
-function detachThemeObserver() {
-  themeObserver?.disconnect();
-  themeObserver = null;
-}
+const isDarkTheme = useDarkTheme(rootEl);
 
 onMounted(async () => {
-  attachThemeObserver();
   try {
     if (!document.createElement("canvas").getContext("2d")) return;
     use((await import("@echarts-x/custom-word-cloud")).default);
@@ -62,10 +42,6 @@ onMounted(async () => {
     ready.value = false;
   }
 });
-
-onActivated(attachThemeObserver);
-onDeactivated(detachThemeObserver);
-onBeforeUnmount(detachThemeObserver);
 
 const words = computed(() =>
   extractTextWords(props.entries, { locale: props.locale }),
@@ -133,7 +109,7 @@ const spec = computed<ResearchChartSpec | null>(() => {
 </script>
 
 <template>
-  <section v-if="spec" class="text-word-cloud">
+  <section v-if="spec" ref="rootEl" class="text-word-cloud">
     <h4>{{ spec.title }}</h4>
     <p class="tw:text-muted tw:text-sm">{{ spec.description }}</p>
     <SurveyResearchChart

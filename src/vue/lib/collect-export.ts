@@ -104,7 +104,7 @@ h1,h2,h3,h4,p,dl{margin:0}
 .finding:first-of-type{border-top:0}
 .finding-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .qcode{color:var(--brand-dark);font-size:12px;font-weight:700}
-.finding-head h3{font-size:15px;font-weight:650;line-height:1.4}
+.finding-head h3{font-size:15px;font-weight:600;line-height:1.4}
 .finding-meta{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .takeaway{margin-top:10px;padding:8px 12px;border:1px solid var(--line);background:var(--soft);border-radius:var(--radius-sm);font-size:13px}
 .takeaway.is-warn{background-color:var(--paper);background-image:radial-gradient(340px 100px at 0% 0%,color-mix(in oklch,var(--warn) 14%,transparent),transparent 72%),linear-gradient(180deg,color-mix(in oklch,var(--warn) 5%,transparent),color-mix(in oklch,var(--warn) 5%,transparent));color:var(--warn)}

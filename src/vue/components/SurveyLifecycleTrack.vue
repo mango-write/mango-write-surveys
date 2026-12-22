@@ -79,7 +79,7 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
 <style scoped>
 .lifecycle-track {
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--radius-full);
   background: var(--color-bg-soft);
   overflow: hidden;
 }
@@ -100,7 +100,7 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
 .track-segment-wrap {
   display: inline-flex;
 }
-.track-segment-wrap :deep(.track-segment:disabled) {
+.track-segment:disabled {
   pointer-events: none;
 }
 .track-segment {
@@ -111,7 +111,7 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
   height: 28px;
   padding: 0 12px;
   border: none;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 12.5px;
@@ -128,7 +128,7 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
   background: var(--color-brand-50);
 }
 .track-segment--locked {
-  color: var(--color-text-faint, var(--color-text-tertiary));
+  color: var(--text-tertiary);
   cursor: not-allowed;
   opacity: 0.6;
 }
@@ -144,7 +144,7 @@ const statusText = computed(() => t(`surveys.status.${props.status}`));
   text-overflow: ellipsis;
   padding: 0 5px;
   height: 15px;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--radius-full);
   background: var(--color-surface-muted);
   color: var(--color-text-tertiary);
   font-size: 10.5px;
