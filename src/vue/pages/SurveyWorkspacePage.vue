@@ -1352,6 +1352,14 @@ watch(
   },
 );
 
+const proposeBarActive = computed(() =>
+  Boolean(
+    aiStaleDelivery.value ||
+    (reviewReport.value && reviewReport.value.findings.length > 0) ||
+    recentAiEdit.value,
+  ),
+);
+
 // ── 离开保护：有未落盘内容先落盘后放行；落不了盘（失败/冲突）才拦 ────────
 let forceLeave = false;
 async function guardNavigation(to: RouteLocationNormalized) {
@@ -1475,7 +1483,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
               />
             </div>
           </header>
-          <div v-if="survey && stage === 'design'" class="design-toolbar mw-toolbar mw-size-sm">
+          <div v-if="survey && stage === 'design' && !proposeBarActive" class="design-toolbar mw-toolbar mw-size-sm">
             <div class="design-toolbar__meta">
               <span
                 v-if="designLocked"
@@ -1541,6 +1549,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                 <!-- tooltip 挂外层 span：禁用按钮吃不掉指针事件，历史说明在禁用态也能看到。 -->
                 <span class="history-action" v-tooltip.bottom="t('surveys.undoHint')">
                   <Button
+                    class="history-action__btn"
                     severity="secondary"
                     variant="text"
                     :aria-label="t('surveys.undo')"
@@ -1552,6 +1561,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                 </span>
                 <span class="history-action" v-tooltip.bottom="t('surveys.redoHint')">
                   <Button
+                    class="history-action__btn"
                     severity="secondary"
                     variant="text"
                     :aria-label="t('surveys.redo')"
@@ -1600,9 +1610,19 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
               </template>
             </div>
           </div>
-          <!-- AI 建卷落地提示：独立于下方错误/编辑横幅链，不互相挤占。 -->
+          <!-- 统一单横幅槽：冲突/错误优先于 AI 建卷提示，避免同屏多横幅堆叠。 -->
           <Message
-            v-if="aiCreatedCard"
+            v-if="autosave.status.value === 'conflict'"
+            severity="error"
+            :closable="false"
+            >{{ t("surveys.conflictBanner")
+            }}<Button :label="t('surveys.reload')" text @click="load"
+          /></Message>
+          <Message v-else-if="error" severity="error" :closable="false"
+            >{{ error }}<Button :label="t('surveys.reload')" text @click="load"
+          /></Message>
+          <Message
+            v-else-if="aiCreatedCard"
             severity="info"
             :closable="true"
             @close="aiCreatedCard = null"
@@ -1621,16 +1641,6 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
               : ""
             }}</Message
           >
-          <Message
-            v-if="autosave.status.value === 'conflict'"
-            severity="error"
-            :closable="false"
-            >{{ t("surveys.conflictBanner")
-            }}<Button :label="t('surveys.reload')" text @click="load"
-          /></Message>
-          <Message v-else-if="error" severity="error" :closable="false"
-            >{{ error }}<Button :label="t('surveys.reload')" text @click="load"
-          /></Message>
           <AsyncSlot
             ref="stageBodyRef"
             v-scroll-fade
@@ -1645,6 +1655,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
             <template v-if="survey">
               <SurveyProposeBar
                 v-if="stage === 'design'"
+                class="design-propose-bar"
                 :definition="definition"
                 :can-write="survey.canWrite"
                 :review-report="reviewReport"
@@ -1667,7 +1678,77 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
                 @dismiss-edit="dismissAiEdit"
                 @apply-stale-edit="confirmStaleDelivery"
                 @dismiss-stale-edit="aiStaleDelivery = null"
-              />
+              >
+                <template #trailing>
+                  <template v-if="designLocked">
+                    <Button
+                      severity="secondary"
+                      variant="text"
+                      :aria-label="t('surveys.preview')"
+                      v-tooltip.bottom="t('surveys.preview')"
+                      @click="previewOpen = true"
+                    >
+                      <template #icon><Eye :size="16" /></template>
+                    </Button>
+                    <Button
+                      v-if="survey.canWrite && survey.status !== 'closed'"
+                      :label="t('surveys.editNewVersion')"
+                      :icon="Pencil"
+                      severity="secondary"
+                      variant="outlined"
+                      :disabled="busy"
+                      @click="designEditing = true"
+                    />
+                  </template>
+                  <template v-else>
+                    <span class="history-action" v-tooltip.bottom="t('surveys.undoHint')">
+                      <Button
+                        class="history-action__btn"
+                        severity="secondary"
+                        variant="text"
+                        :aria-label="t('surveys.undo')"
+                        :disabled="!canUndo"
+                        @click="undo"
+                      >
+                        <template #icon><Undo2 :size="15" /></template>
+                      </Button>
+                    </span>
+                    <span class="history-action" v-tooltip.bottom="t('surveys.redoHint')">
+                      <Button
+                        class="history-action__btn"
+                        severity="secondary"
+                        variant="text"
+                        :aria-label="t('surveys.redo')"
+                        :disabled="!canRedo"
+                        @click="redo"
+                      >
+                        <template #icon><Redo2 :size="15" /></template>
+                      </Button>
+                    </span>
+                    <Button
+                      severity="secondary"
+                      variant="text"
+                      :aria-label="t('surveys.preview')"
+                      v-tooltip.bottom="t('surveys.preview')"
+                      @click="previewOpen = true"
+                    >
+                      <template #icon><Eye :size="16" /></template>
+                    </Button>
+                    <Button
+                      :label="t('surveys.publish')"
+                      :icon="Send"
+                      :loading="busy"
+                      :disabled="!survey.canWrite || survey.status === 'closed'"
+                      v-tooltip.bottom="
+                        definitionIssues.length
+                          ? t('surveys.definitionInvalid', { n: definitionIssues.length })
+                          : null
+                      "
+                      @click="publish"
+                    />
+                  </template>
+                </template>
+              </SurveyProposeBar>
               <SurveyDesignCanvas
                 v-if="stage === 'design'"
                 ref="canvasRef"
@@ -2006,8 +2087,11 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 .history-action {
   display: inline-flex;
 }
+.design-propose-bar {
+  border-radius: var(--radius-float);
+}
 /* 禁用按钮吞指针事件会让 tooltip 失效：跳过按钮，让外层 span 收到 hover。 */
-.history-action :deep(.mw-btn:disabled) {
+.history-action__btn:disabled {
   pointer-events: none;
 }
 .save-state {
@@ -2052,7 +2136,6 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
     gap: 4px;
   }
   .topbar-actions > * { flex-shrink: 0; }
-  .topbar-actions :deep(.mw-btn__label) { white-space: nowrap; }
   .stage-body {
     padding: var(--layout-card-padding);
   }
@@ -2076,7 +2159,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
   flex-direction: column;
   gap: 0.5rem;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--layout-card-radius, 0.5rem);
+  border-radius: var(--radius-card);
   padding: 0.75rem 0.9rem;
 }
 .publish-reminders-title {
@@ -2092,12 +2175,12 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
   font-size: 0.85rem;
   color: var(--color-text-primary);
 }
-.publish-reminder > i {
+.publish-reminder > svg {
   color: var(--color-text-tertiary);
   flex-shrink: 0;
 }
-.publish-reminder.is-ok > i {
-  color: var(--color-success-600);
+.publish-reminder.is-ok > svg {
+  color: var(--success-text);
 }
 .publish-decision {
   display: block;

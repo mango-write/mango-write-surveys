@@ -25,24 +25,24 @@ function scaleStepColor(index: number, total: number, isBipolar: boolean): { bg:
   if (isBipolar && total >= 5) {
     const mid = (total - 1) / 2;
     if (Math.abs(index - mid) < 0.01) {
-      return { bg: "var(--color-border-strong)", lightText: false };
+      return { bg: "var(--fill-strong)", lightText: false };
     }
     if (index < mid) {
       const strong = (mid - index) / mid > 0.65;
       return strong
-        ? { bg: "color-mix(in srgb, var(--color-danger-500) 78%, var(--color-surface-base))", lightText: true }
-        : { bg: "color-mix(in srgb, var(--color-danger-500) 36%, var(--color-surface-base))", lightText: false };
+        ? { bg: "var(--danger)", lightText: true }
+        : { bg: "var(--danger-subtle)", lightText: false };
     }
     const strong = (index - mid) / mid > 0.65;
     return strong
-      ? { bg: "var(--color-brand-500)", lightText: true }
-      : { bg: "color-mix(in srgb, var(--color-brand-500) 52%, var(--color-surface-base))", lightText: false };
+      ? { bg: "var(--accent-solid)", lightText: true }
+      : { bg: "var(--accent-subtle)", lightText: false };
   }
   const ratio = total <= 1 ? 1 : index / (total - 1);
-  if (ratio < 0.25) return { bg: "color-mix(in srgb, var(--color-brand-500) 16%, var(--color-surface-muted))", lightText: false };
-  if (ratio < 0.5) return { bg: "color-mix(in srgb, var(--color-brand-500) 38%, var(--color-surface-muted))", lightText: false };
-  if (ratio < 0.75) return { bg: "color-mix(in srgb, var(--color-brand-500) 68%, var(--color-surface-muted))", lightText: true };
-  return { bg: "var(--color-brand-600)", lightText: true };
+  if (ratio < 0.25) return { bg: "color-mix(in srgb, var(--accent) 16%, var(--bg-surface))", lightText: false };
+  if (ratio < 0.5) return { bg: "color-mix(in srgb, var(--accent) 34%, var(--bg-surface))", lightText: false };
+  if (ratio < 0.75) return { bg: "var(--accent-solid)", lightText: true };
+  return { bg: "var(--accent-solid-hover)", lightText: true };
 }
 
 const legendItems = computed(() =>
@@ -84,12 +84,13 @@ const multiMatrix = computed(() => {
         answered: s.answered,
         cells: s.options.map((opt) => {
           const pct = s.answered > 0 ? (opt.count / s.answered) * 100 : 0;
+          const mixPct = Math.min(1, Math.max(0, pct / 100)) * 32;
           return {
             id: opt.id,
             label: opt.label,
             count: opt.count,
             pct,
-            alpha: s.answered > 0 ? Math.min(0.82, (pct / 100) * 0.82) : 0,
+            mixPct,
           };
         }),
       };
@@ -205,12 +206,8 @@ const textRows = computed(() =>
                 v-for="cell in row.cells"
                 :key="cell.id"
                 class="num heatmap-cell"
-                :class="{ 'is-dark-cell': cell.pct >= 58 }"
                 :style="{
-                  backgroundColor:
-                    cell.count > 0
-                      ? `rgb(var(--color-brand-500-rgb, 234 88 12) / ${cell.alpha.toFixed(2)})`
-                      : 'transparent',
+                  '--heatmap-mix': `${cell.count > 0 ? cell.mixPct.toFixed(2) : '0.00'}%`,
                 }"
               >
                 <template v-if="cell.count > 0">
@@ -288,7 +285,12 @@ const textRows = computed(() =>
   cursor: pointer;
 }
 .matrix-toggle-btn:hover {
-  color: var(--color-brand-600);
+  color: var(--text-accent);
+}
+.matrix-toggle-btn:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--radius-xs);
 }
 .likert-rows {
   display: grid;
@@ -337,12 +339,12 @@ const textRows = computed(() =>
   font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-primary);
+  color: var(--text-primary);
   overflow: hidden;
   white-space: nowrap;
 }
 .likert-seg.is-light-text {
-  color: var(--color-text-inverse, var(--color-surface-base));
+  color: var(--text-on-accent);
 }
 .likert-row__stats {
   display: flex;
@@ -354,7 +356,7 @@ const textRows = computed(() =>
 }
 .likert-row__mean {
   font-size: var(--font-size-body-sm);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--color-text-primary);
 }
 .likert-row__top2 {
@@ -407,19 +409,13 @@ const textRows = computed(() =>
 }
 .heatmap-cell {
   border-radius: var(--radius-xs);
-  color: var(--color-text-primary);
-}
-.heatmap-cell.is-dark-cell {
-  color: var(--color-text-inverse, var(--color-surface-base));
-}
-.heatmap-cell.is-dark-cell .heatmap-count {
-  color: var(--color-text-inverse, var(--color-surface-base));
-  opacity: 0.82;
+  background-color: color-mix(in srgb, var(--accent) var(--heatmap-mix, 0%), var(--bg-surface));
+  color: var(--text-primary);
 }
 .heatmap-count {
   margin-left: 4px;
   font-size: 10.5px;
-  color: var(--color-text-tertiary);
+  color: var(--text-primary);
 }
 .heatmap-zero {
   color: var(--color-text-tertiary);

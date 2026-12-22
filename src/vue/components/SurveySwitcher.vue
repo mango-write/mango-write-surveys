@@ -99,7 +99,7 @@ function viewAll() {
     </h1>
     <Popover ref="panel" :aria-label="t('surveys.switcher.open')" @show="opened = true; void load();" @hide="opened = false">
       <div class="switcher-panel">
-        <InputText v-model="search" :placeholder="t('surveys.searchPlaceholder')"
+        <InputText v-model="search" class="switcher-search" :placeholder="t('surveys.searchPlaceholder')"
           :aria-label="t('surveys.searchPlaceholder')" fluid />
         <Message v-if="error" severity="error" :closable="false">
           {{ t("surveys.requestFailed") }}
@@ -108,7 +108,7 @@ function viewAll() {
         <p v-else-if="loading" class="switcher-note" role="status">{{ t("surveys.switcher.loading") }}</p>
         <p v-else-if="!filtered.length" class="switcher-note">{{ t("surveys.switcher.noMatch") }}</p>
         <div v-else class="switcher-links">
-          <Button v-for="item in filtered" :key="item.id" severity="secondary"
+          <Button v-for="item in filtered" :key="item.id" class="switcher-link" severity="secondary"
             :variant="item.id === currentId ? undefined : 'text'"
             :aria-current="item.id === currentId ? 'page' : undefined"
             @click="select(item.id)">
@@ -138,9 +138,9 @@ function viewAll() {
 .switcher-current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher-caret { font-size: 12px; color: var(--color-text-tertiary); }
 .switcher-panel { display: flex; flex-direction: column; gap: .5rem; width: 17rem; max-width: calc(100vw - 2.5rem); }
-.switcher-panel :deep(.mw-input-text) { font-size: .85rem; padding-block: .35rem; }
+.switcher-search { --control-h: var(--size-sm-h); --control-font: var(--type-body-sm-size); }
 .switcher-links { display: flex; flex-direction: column; }
-.switcher-links > :deep(.mw-btn) { flex: none; min-height: 44px; justify-content: flex-start; padding: .5rem .6rem; text-align: start; white-space: normal; }
+.switcher-links > .switcher-link { flex: none; height: auto; min-height: var(--hit-min); justify-content: flex-start; padding: var(--space-2) var(--space-2-5); text-align: start; white-space: normal; }
 .switcher-item { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
 .switcher-title { overflow-wrap: anywhere; line-height: 1.5; }
 .switcher-meta { color: var(--color-text-tertiary); font-size: 12px; }

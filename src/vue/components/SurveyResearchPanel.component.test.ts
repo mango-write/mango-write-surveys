@@ -577,3 +577,47 @@ it("keeps the newest selection when a previous run request resolves late", async
   expect(buttons[1]!.attributes("aria-pressed")).toBe("true");
   wrapper.unmount();
 });
+
+it("reads and writes covariates array via Select multiple and submits in recipe", async () => {
+  const extraCodebook: SurveyCodebook = {
+    ...codebookWithoutModels,
+    variables: [
+      ...variables,
+      { id: "q4", label: "性别", kind: "number" },
+      { id: "q5", label: "学历", kind: "number" },
+    ],
+  };
+  const { wrapper, createdRuns } = render({}, { codebook: extraCodebook });
+  await flushPromises();
+  const selects = wrapper
+    .find(".manual-plan .role-grid")
+    .findAllComponents({ name: "MwSelect" });
+  const roleSelects = selects.filter((s: { props: (k: string) => unknown }) => !s.props("multiple"));
+  const covariatesSelect = selects.find((s: { props: (k: string) => unknown }) => Boolean(s.props("multiple")));
+  expect(covariatesSelect).toBeDefined();
+  expect(covariatesSelect!.props("modelValue")).toEqual([]);
+
+  const roles = ["construct:c1", "variable:q2", "construct:c2", "variable:q3"];
+  for (const [index, value] of roles.entries()) {
+    await roleSelects[index]!.vm.$emit("update:modelValue", value);
+  }
+  await covariatesSelect!.vm.$emit("update:modelValue", ["variable:q4", "variable:q5"]);
+  await flushPromises();
+  expect(covariatesSelect!.props("modelValue")).toEqual(["variable:q4", "variable:q5"]);
+
+  await wrapper
+    .findAll("button")
+    .find((button) => button.text() === "运行调节中介分析")!
+    .trigger("click");
+  await flushPromises();
+  expect(createdRuns).toHaveLength(1);
+  expect(createdRuns[0]!.recipe).toMatchObject({
+    type: "moderatedMediation",
+    x: "construct:c1",
+    m: "variable:q2",
+    y: "construct:c2",
+    w: "variable:q3",
+    covariates: ["variable:q4", "variable:q5"],
+  });
+  wrapper.unmount();
+});

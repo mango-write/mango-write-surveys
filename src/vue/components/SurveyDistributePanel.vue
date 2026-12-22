@@ -265,8 +265,6 @@ function confirmLimit() {
   flex: 1 1 150px;
   min-width: 110px;
   max-width: 22rem;
-}
-.collect-strip__url :deep(input) {
   text-overflow: ellipsis;
   font-size: var(--font-size-caption);
 }
@@ -290,7 +288,7 @@ function confirmLimit() {
   white-space: nowrap;
 }
 .collect-strip__count.is-full {
-  color: var(--color-warning-700);
+  color: var(--warning-text);
 }
 .collect-strip__mini-bar {
   width: 54px;
@@ -331,7 +329,7 @@ function confirmLimit() {
   height: 168px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border-subtle);
-  background: var(--color-surface);
+  background: var(--bg-raised);
 }
 .collect-limit-form {
   display: grid;

@@ -3,6 +3,7 @@
 // SurveyAnswerValue 一一对应，这里是前端合成这些值的唯一入口。
 import { describe, expect, it } from "vitest";
 import { flushPromises } from "@vue/test-utils";
+import DatePicker from "@mango-write/ui-vue/components/DatePicker";
 
 import type { SurveyAnswers, SurveyQuestion } from "../../contracts/index.js";
 import SurveyQuestionField from "./SurveyQuestionField.vue";
@@ -111,7 +112,7 @@ describe("SurveyQuestionField 新题型", () => {
       min: "2026-01-01",
     };
     const wrapper = await renderField(dateQuestion);
-    const datePicker = wrapper.findAllComponents({ name: "DatePicker" })[0]!;
+    const datePicker = wrapper.findComponent(DatePicker);
     expect(datePicker.props("minDate")).toEqual(new Date(2026, 0, 1));
     await datePicker.vm.$emit("update:modelValue", new Date(2026, 5, 1));
     expect(lastEmit(wrapper)).toBe("2026-06-01");
@@ -127,7 +128,7 @@ describe("SurveyQuestionField 新题型", () => {
       required: false,
     };
     const wrapper2 = await renderField(timeQuestion);
-    const timePicker = wrapper2.findAllComponents({ name: "DatePicker" })[0]!;
+    const timePicker = wrapper2.findComponent(DatePicker);
     await timePicker.vm.$emit("update:modelValue", new Date(1970, 0, 1, 8, 30));
     expect(lastEmit(wrapper2)).toBe("08:30");
     await wrapper2.setProps({ modelValue: "08:30" });

@@ -4,6 +4,8 @@ import { createI18n, type I18nOptions } from "vue-i18n";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 
 import { uiMessages, vScrollFade, vTooltip } from "@mango-write/ui-vue";
+import ConfirmHost from "@mango-write/ui-vue/components/ConfirmHost";
+import ToastHost from "@mango-write/ui-vue/components/ToastHost";
 import { provideConfirm } from "@mango-write/ui-vue/lib/confirm";
 import { provideNotify } from "@mango-write/ui-vue/lib/notify";
 
@@ -63,7 +65,11 @@ export function mountSurveyWidget<
   const Root = defineComponent({
     name: "MountedSurveyWidgetRoot",
     setup() {
-      return () => h(options.component, propsRef.value);
+      return () => [
+        h(options.component, propsRef.value),
+        h(ConfirmHost),
+        h(ToastHost),
+      ];
     },
   });
 

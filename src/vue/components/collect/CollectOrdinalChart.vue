@@ -281,7 +281,13 @@ const numberHist = computed(() => {
 .col-chart__item:not(.is-static):hover {
   background: var(--color-bg-hover);
 }
-.col-chart__item.is-dimmed {
+.col-chart__item:focus-visible,
+.ord-hrow:focus-visible,
+.nps-band__seg:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+.col-chart__item.is-dimmed .col-chart__fill {
   opacity: 0.3;
 }
 .col-chart__val {
@@ -340,7 +346,7 @@ const numberHist = computed(() => {
 .ord-hrow:hover {
   background: var(--color-bg-hover);
 }
-.ord-hrow.is-dimmed {
+.ord-hrow.is-dimmed .ord-hfill {
   opacity: 0.32;
 }
 .ord-hlabel {
@@ -404,24 +410,27 @@ const numberHist = computed(() => {
   padding: 0;
   font: inherit;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
-  color: var(--color-text-inverse, var(--color-surface-base));
+  color: var(--text-primary);
   cursor: pointer;
-  transition: opacity var(--duration-fast) ease;
-}
-.nps-band__seg.is-dimmed {
-  opacity: 0.28;
+  transition: opacity var(--duration-fast) ease, background var(--duration-fast) ease;
 }
 .nps-band__seg--detractor {
-  background: color-mix(in srgb, var(--color-danger-500) 80%, var(--color-surface-base));
+  background: var(--danger);
+  color: var(--text-on-danger);
 }
 .nps-band__seg--passive {
-  background: var(--color-border-strong);
-  color: var(--color-text-primary);
+  background: var(--fill-strong);
+  color: var(--text-primary);
 }
 .nps-band__seg--promoter {
-  background: color-mix(in srgb, var(--color-success-500) 82%, var(--color-surface-base));
+  background: var(--success-subtle);
+  color: var(--success-text);
+}
+.nps-band__seg.is-dimmed {
+  background: var(--fill-subtle);
+  color: var(--text-secondary);
 }
 .nps-segments {
   display: grid;
@@ -435,7 +444,7 @@ const numberHist = computed(() => {
   cursor: pointer;
   transition: opacity var(--duration-fast) ease;
 }
-.nps-segment.is-dimmed {
+.nps-segment.is-dimmed .nps-dot {
   opacity: 0.35;
 }
 .nps-segment dt {

@@ -486,7 +486,7 @@ function saveEditor() {
 .summary-chevron {
   flex: none;
   color: var(--color-text-tertiary);
-  transition: transform var(--motion-duration-fast, 120ms) var(--motion-ease-standard, ease);
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
 .design-summary[open] .summary-chevron {
   transform: rotate(90deg);

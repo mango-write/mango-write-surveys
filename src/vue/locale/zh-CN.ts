@@ -1263,6 +1263,7 @@ export default {
     duration: "作答耗时",
     sampleStatus: "样本状态",
     excludeThis: "排除此份答卷",
+    backToDetail: "返回详情",
     restoreThis: "恢复为有效样本",
     restoreSelected: "批量恢复 {n} 份",
     viewDetail: "查看详情",

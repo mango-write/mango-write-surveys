@@ -1,6 +1,9 @@
 import { defineComponent, h } from "vue";
 import { describe, expect, it, vi } from "vitest";
+import { flushPromises } from "@vue/test-utils";
 import { useI18n } from "vue-i18n";
+import { useConfirm } from "@mango-write/ui-vue/lib/confirm";
+import { useNotify } from "@mango-write/ui-vue/lib/notify";
 
 import { useSurveysHost } from "./host.js";
 import { mountSurveyWidget, type SurveysHost } from "./mount.js";
@@ -69,6 +72,63 @@ describe("mountSurveyWidget (dsh / non-Vue host seam)", () => {
       // Idempotent second dispose
       mounted.dispose();
       expect(container.childNodes.length).toBe(0);
+      container.remove();
+    }
+  });
+
+  it("mounts dedicated ConfirmHost and ToastHost per widget instance", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    let triggerConfirm!: () => void;
+    let triggerToast!: () => void;
+
+    const HostProbe = defineComponent({
+      name: "HostProbe",
+      setup() {
+        const confirm = useConfirm();
+        const notify = useNotify();
+        triggerConfirm = () => {
+          confirm.require({
+            header: "Confirm action",
+            message: "Standalone host confirm message",
+          });
+        };
+        triggerToast = () => {
+          notify.add({
+            severity: "success",
+            summary: "Standalone toast notice",
+            life: 0,
+          });
+        };
+        return () => h("div", { class: "host-probe" }, "ready");
+      },
+    });
+
+    const host: SurveysHost = {
+      transport: { request: vi.fn(async () => ({ items: [] })) as never },
+      notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+      navigate: vi.fn(),
+      renderMarkdown: (src) => src,
+    };
+
+    const mounted = mountSurveyWidget(container, {
+      host,
+      component: HostProbe,
+      locale: "en-US",
+    });
+
+    try {
+      expect(container.querySelector(".mw-toast-host")).toBeTruthy();
+
+      triggerToast();
+      await flushPromises();
+      expect(container.textContent).toContain("Standalone toast notice");
+
+      triggerConfirm();
+      await flushPromises();
+      expect(document.body.textContent).toContain("Standalone host confirm message");
+    } finally {
+      mounted.dispose();
       container.remove();
     }
   });

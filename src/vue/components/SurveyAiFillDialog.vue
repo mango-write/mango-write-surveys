@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ChevronDown, ChevronRight, Sparkles } from "lucide-vue-next";
 import Button from "@mango-write/ui-vue/components/Button";
+import Checkbox from "@mango-write/ui-vue/components/Checkbox";
 import Dialog from "@mango-write/ui-vue/components/Dialog";
 import InputNumber from "@mango-write/ui-vue/components/InputNumber";
 import InputText from "@mango-write/ui-vue/components/InputText";
@@ -273,7 +274,7 @@ async function submit() {
       </div>
 
       <label class="ai-fill-form__ack">
-        <input v-model="acknowledged" type="checkbox" />
+        <Checkbox v-model="acknowledged" binary />
         <span>{{ t("surveys.aiFill.disclaimerCheckbox") }}</span>
       </label>
 
@@ -335,8 +336,8 @@ async function submit() {
   gap: 6px;
 }
 .ai-fill-form__advanced {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   padding: 10px 12px;
 }
 .ai-fill-form__advanced-toggle {
@@ -345,6 +346,7 @@ async function submit() {
   gap: 6px;
   width: 100%;
   border: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   padding: 0;
   color: var(--color-text-primary);
@@ -352,12 +354,21 @@ async function submit() {
   font-weight: 500;
   cursor: pointer;
 }
+.ai-fill-form__advanced-toggle:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+@media (pointer: coarse) {
+  .ai-fill-form__advanced-toggle {
+    min-height: var(--hit-min);
+  }
+}
 .ai-fill-form__advanced-body {
   display: grid;
   gap: 12px;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--border-subtle);
 }
 .ai-fill-form__quota-list {
   display: grid;
@@ -367,8 +378,8 @@ async function submit() {
 }
 .ai-fill-form__quota-card {
   padding: 10px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--bg-sunken);
+  border-radius: var(--radius-sm);
+  background: var(--fill-subtle);
   display: grid;
   gap: 8px;
 }

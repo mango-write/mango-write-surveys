@@ -6,7 +6,7 @@
 // 交给宿主（历史栈 + 自动保存）。选中态与左岛大纲双向联动；点画布空白取消选中。
 // 换题型的载荷暂存（typeStash）不进 definition、不进历史，本组件内存 +
 // sessionStorage（按 surveyId 隔离）：切回原题型即恢复，破坏性切换先经确认。
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useConfirm } from "@mango-write/ui-vue/lib/confirm";
 import Button from "@mango-write/ui-vue/components/Button";
@@ -14,6 +14,7 @@ import Checkbox from "@mango-write/ui-vue/components/Checkbox";
 import InputNumber from "@mango-write/ui-vue/components/InputNumber";
 import InputText from "@mango-write/ui-vue/components/InputText";
 import Message from "@mango-write/ui-vue/components/Message";
+import Popover from "@mango-write/ui-vue/components/Popover";
 import Select from "@mango-write/ui-vue/components/Select";
 import Textarea from "@mango-write/ui-vue/components/Textarea";
 import {
@@ -248,37 +249,26 @@ function pageTitlePlaceholder(index: number) {
   return t("surveys.pageNumber", { n: index + 1 });
 }
 
-// 页「⋯」菜单同样不许悬挂：打开期间监听 Esc 与锚点外 pointerdown（菜单内含
-// Select 下拉，滚动是其正常交互，不做滚动关闭）。确认弹窗等浮层
-// 里的 pointerdown 不关菜单：弹窗盖在菜单上，关了弹窗应回到原菜单。
-function insideModalOverlay(target: EventTarget | null): boolean {
-  return !!(
-    target instanceof Element &&
-    target.closest(".mw-confirm-overlay,.mw-confirm,.mw-dialog__overlay,.mw-dialog")
-  );
-}
-function onPageMenuPointerDown(event: PointerEvent) {
-  if (insideModalOverlay(event.target)) return;
-  const anchor = document.querySelector(
-    `[data-page-menu-anchor="${CSS.escape(pageMenuFor.value)}"]`,
-  );
-  if (anchor && !anchor.contains(event.target as Node)) pageMenuFor.value = "";
-}
-function onPageMenuKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape") pageMenuFor.value = "";
-}
-function listenPageMenuDismiss(listen: boolean) {
-  if (typeof document === "undefined") return;
-  if (listen) {
-    document.addEventListener("pointerdown", onPageMenuPointerDown, true);
-    document.addEventListener("keydown", onPageMenuKeydown, true);
-  } else {
-    document.removeEventListener("pointerdown", onPageMenuPointerDown, true);
-    document.removeEventListener("keydown", onPageMenuKeydown, true);
+function setPageMenuOpen(pageId: string, open: boolean) {
+  if (open) {
+    addMenuAt.value = null;
+    pageMenuFor.value = pageId;
+  } else if (pageMenuFor.value === pageId) {
+    pageMenuFor.value = "";
   }
 }
-watch(pageMenuFor, (id) => listenPageMenuDismiss(!!id));
-onBeforeUnmount(() => listenPageMenuDismiss(false));
+function onPageMenuOutside(event: Event) {
+  const custom = event as CustomEvent<{ originalEvent?: Event }>;
+  const target = custom.detail?.originalEvent?.target ?? event.target;
+  if (
+    target instanceof Element &&
+    target.closest(
+      "[data-mw-select-panel],.mw-select__panel,.mw-confirm-overlay,.mw-confirm,.mw-dialog__overlay,.mw-dialog",
+    )
+  ) {
+    event.preventDefault();
+  }
+}
 
 function setPageTitle(pageId: string, value: string | undefined) {
   const index = definition.value.pages.findIndex((p) => p.id === pageId);
@@ -302,10 +292,6 @@ function setPageDescription(pageId: string, value: string) {
 }
 function openPageDescription(pageId: string) {
   pageDescOpen.value = { ...pageDescOpen.value, [pageId]: true };
-}
-function openPageMenu(pageId: string) {
-  addMenuAt.value = null;
-  pageMenuFor.value = pageMenuFor.value === pageId ? "" : pageId;
 }
 function addPageAfter(pageId: string | null) {
   if (definition.value.pages.length >= SURVEY_LIMITS.maxPages) return;
@@ -754,18 +740,26 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
         >
           <AlertTriangle :size="14" />
         </span>
-        <div class="menu-anchor" :data-page-menu-anchor="page.id">
-          <Button
-            severity="secondary"
-            variant="text"
-            :aria-label="t('surveys.pageActions')"
-            :disabled="disabled"
-            v-tooltip.top="t('surveys.pageActions')"
-            @click="openPageMenu(page.id)"
-          >
-            <template #icon><Ellipsis :size="16" /></template>
-          </Button>
-          <div v-if="pageMenuFor === page.id" class="page-menu" @keydown.esc="pageMenuFor = ''">
+        <Popover
+          :open="pageMenuFor === page.id"
+          align="end"
+          :aria-label="t('surveys.pageActions')"
+          @update:open="(open: boolean) => setPageMenuOpen(page.id, open)"
+          @pointer-down-outside="onPageMenuOutside"
+          @interact-outside="onPageMenuOutside"
+        >
+          <template #trigger>
+            <Button
+              severity="secondary"
+              variant="text"
+              :aria-label="t('surveys.pageActions')"
+              :disabled="disabled"
+              v-tooltip.top="t('surveys.pageActions')"
+            >
+              <template #icon><Ellipsis :size="16" /></template>
+            </Button>
+          </template>
+          <div class="page-menu">
             <label v-if="pageIndex < definition.pages.length - 1" class="jump-toggle"
               ><Checkbox
                 binary
@@ -840,7 +834,7 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
               <Trash2 :size="15" />{{ t("surveys.deletePage") }}
             </button>
           </div>
-        </div>
+        </Popover>
       </header>
       <div v-if="pageDescOpen[page.id] || page.description" class="page-desc">
         <SurveyMarkdownField
@@ -985,7 +979,7 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
   top: 16px;
   right: 20px;
 }
-.canvas-title.mw-textarea {
+.survey-cover .canvas-title {
   padding-inline: 0;
   border-color: transparent;
   background: transparent;
@@ -994,7 +988,7 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
   font-weight: 600;
   line-height: 1.4;
 }
-.canvas-title.mw-textarea:focus {
+.survey-cover .canvas-title:focus {
   border-color: var(--color-brand-400);
 }
 .head-field {
@@ -1044,18 +1038,17 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
   color: var(--color-text-tertiary);
   white-space: nowrap;
 }
-.page-title,
-:deep(.page-title) {
+.page-head .page-title {
   border-color: transparent;
   background: transparent;
   box-shadow: none;
   font-weight: 600;
   min-width: 0;
 }
-:deep(.page-title:hover) {
+.page-head .page-title:hover {
   border-color: var(--color-border-subtle);
 }
-:deep(.page-title:focus) {
+.page-head .page-title:focus {
   border-color: var(--color-brand-400);
 }
 .page-issue {
@@ -1063,23 +1056,12 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
   flex: none;
   color: var(--color-warning-600);
 }
-.menu-anchor {
-  position: relative;
-}
 .page-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 20;
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: min(300px, 78vw);
-  padding: 12px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md, 10px);
-  background: var(--color-surface-overlay, var(--color-surface-base));
-  box-shadow: var(--shadow-md);
+  padding: 6px;
 }
 .jump-toggle {
   display: flex;
@@ -1105,7 +1087,7 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
   width: 100%;
   padding: 8px;
   border: 0;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: var(--font-size-body-sm);
@@ -1115,6 +1097,10 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
 .page-menu__item:hover:not(:disabled) {
   background: var(--color-bg-soft);
   color: var(--color-text-primary);
+}
+.page-menu__item:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: -2px;
 }
 .page-menu__item--danger {
   color: var(--color-danger-700);
@@ -1148,7 +1134,7 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
   border: 0;
   background: transparent;
   padding: 4px;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   color: inherit;
   font: inherit;
   text-align: start;
@@ -1158,6 +1144,16 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
 .issue-item:hover {
   background: var(--material-hover);
   text-decoration: underline;
+}
+.issue-item:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+@media (pointer: coarse) {
+  .page-menu__item,
+  .issue-item {
+    min-height: var(--hit-min);
+  }
 }
 /* 画布选中卡 ↔ issue 列表的双向呼应。 */
 .issue-item--active {
@@ -1173,19 +1169,14 @@ defineExpose({ locateIssue, locateQuestion, locatePage, locateCover });
     box-shadow: none;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .canvas-page.is-flash {
+    animation: none;
+  }
+}
 @media (max-width: 767.98px) {
   .survey-cover {
     padding: 16px;
-  }
-  .page-menu {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    border-radius: var(--radius-lg, 14px) var(--radius-lg, 14px) 0 0;
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
 </style>

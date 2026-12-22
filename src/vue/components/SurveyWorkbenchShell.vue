@@ -100,17 +100,17 @@ const leftWidthStyle = computed(() => ({ width: `${prefs.leftRailWidth.value}px`
 .shell-left__tabs {
   flex: none;
   display: flex;
-  gap: 2px;
-  padding: 6px 8px 0;
+  gap: var(--space-1);
+  padding: var(--space-1-5) var(--space-2);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .shell-tab {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 10px 7px;
+  padding: var(--space-1-5) var(--space-2-5);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 12.5px;
@@ -118,11 +118,21 @@ const leftWidthStyle = computed(() => ({ width: `${prefs.leftRailWidth.value}px`
   cursor: pointer;
 }
 .shell-tab:hover {
+  background: var(--fill-subtle);
   color: var(--color-text-primary);
 }
+.shell-tab:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
 .shell-tab--active {
-  color: var(--color-brand-700);
-  border-bottom-color: var(--color-brand-500);
+  background: var(--accent-subtle);
+  color: var(--text-accent);
+}
+@media (pointer: coarse) {
+  .shell-tab {
+    min-height: var(--hit-min);
+  }
 }
 .shell-left__panel {
   flex: 1;

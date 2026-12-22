@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { Download, ExternalLink } from "lucide-vue-next";
 import Button from "@mango-write/ui-vue/components/Button";
@@ -16,6 +16,7 @@ import {
 } from "../../research/chart-spec.js";
 import { useSurveysApi } from "../api.js";
 import { formatResearchNumber } from "../lib/research-format.js";
+import { useDarkTheme } from "../composables/useDarkTheme.js";
 import SurveyResearchChart from "./SurveyResearchChart.vue";
 
 const props = defineProps<{
@@ -90,26 +91,9 @@ const defaultChartStyle = createSurveyChartStyle({
   showGrid: true,
   showHeader: true,
 });
+const rootEl = ref<HTMLElement | null>(null);
 const chartStyle = ref<SurveyChartViewStyle>({ ...defaultChartStyle });
-const isDarkTheme = ref(
-  typeof document !== "undefined" &&
-    document.documentElement.getAttribute("data-theme") === "dark",
-);
-let themeObserver: MutationObserver | null = null;
-onMounted(() => {
-  if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
-  themeObserver = new MutationObserver(() => {
-    isDarkTheme.value = document.documentElement.getAttribute("data-theme") === "dark";
-  });
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
-  });
-});
-onBeforeUnmount(() => {
-  themeObserver?.disconnect();
-  themeObserver = null;
-});
+const isDarkTheme = useDarkTheme(rootEl);
 
 const charts = computed(() =>
   buildResearchChartSpecs(props.run, {
@@ -160,7 +144,7 @@ function tableRows(table: SurveyResearchTable) {
 }
 </script>
 <template>
-  <article class="run-result">
+  <article ref="rootEl" class="run-result">
     <header class="result-head">
       <div class="result-title">
         <h4>{{ recipeLabel }}</h4>
@@ -398,9 +382,6 @@ function tableRows(table: SurveyResearchTable) {
 }
 .result-other .result-table + .result-table {
   margin-top: 16px;
-}
-.run-result :deep(.mw-datatable__table-container) {
-  overflow-x: auto;
 }
 .limitations ul {
   margin: 8px 0 0;

@@ -97,7 +97,7 @@ function formatTime(value: string) {
   gap: 3px;
   padding: 8px 10px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-base);
 }
 .revision-row--current {

@@ -93,7 +93,7 @@ h1,h2,h3,h4,p,dl{margin:0}
 .hero-primary strong{font-size:32px;line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
 .hero-primary span{font-size:13px;color:var(--muted)}
 .hero-facts{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.boundary{margin-top:12px;padding:9px 13px;border-left:3px solid var(--warn);background:var(--warn-soft);color:var(--warn);border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-size:12.5px}
+.boundary{margin-top:12px;padding:9px 13px;border:1px solid var(--line);background-color:var(--paper);background-image:radial-gradient(340px 100px at 0% 0%,color-mix(in oklch,var(--warn) 14%,transparent),transparent 72%),linear-gradient(180deg,color-mix(in oklch,var(--warn) 5%,transparent),color-mix(in oklch,var(--warn) 5%,transparent));color:var(--warn);border-radius:var(--radius-sm);font-size:12.5px}
 .pulse{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);max-width:620px}
 .pulse-title{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px}
 .box{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px 28px;margin-bottom:18px}
@@ -104,10 +104,10 @@ h1,h2,h3,h4,p,dl{margin:0}
 .finding:first-of-type{border-top:0}
 .finding-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .qcode{color:var(--brand-dark);font-size:12px;font-weight:700}
-.finding-head h3{font-size:15px;font-weight:650;line-height:1.4}
+.finding-head h3{font-size:15px;font-weight:600;line-height:1.4}
 .finding-meta{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.takeaway{margin-top:10px;padding:8px 12px;border-left:3px solid var(--brand);background:var(--brand-soft);border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-size:13px}
-.takeaway.is-warn{border-left-color:var(--warn);background:var(--warn-soft);color:var(--warn)}
+.takeaway{margin-top:10px;padding:8px 12px;border:1px solid var(--line);background:var(--soft);border-radius:var(--radius-sm);font-size:13px}
+.takeaway.is-warn{background-color:var(--paper);background-image:radial-gradient(340px 100px at 0% 0%,color-mix(in oklch,var(--warn) 14%,transparent),transparent 72%),linear-gradient(180deg,color-mix(in oklch,var(--warn) 5%,transparent),color-mix(in oklch,var(--warn) 5%,transparent));color:var(--warn)}
 .viz{margin-top:12px}
 .viz-compact{max-width:460px}
 .viz-std{max-width:660px}

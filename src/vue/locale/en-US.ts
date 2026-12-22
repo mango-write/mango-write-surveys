@@ -1340,6 +1340,7 @@ export default {
     duration: "Duration",
     sampleStatus: "Sample status",
     excludeThis: "Exclude response",
+    backToDetail: "Back to details",
     restoreThis: "Restore to valid sample",
     restoreSelected: "Restore {n} selected",
     viewDetail: "View details",

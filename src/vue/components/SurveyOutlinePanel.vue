@@ -116,12 +116,6 @@ function outlineTitle(id: string): string {
 .outline-cover { margin-bottom: .5rem; }
 .question-number { flex: none; min-width: 1rem; font-variant-numeric: tabular-nums; }
 .outline-question > svg { flex: none; }
-.outline-hint {
-  margin: 2px 6px 8px;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--color-text-tertiary);
-}
 .outline-empty {
   margin: 2px 6px;
   font-size: 12.5px;
@@ -157,7 +151,7 @@ function outlineTitle(id: string): string {
 .page-count {
   flex-shrink: 0;
   font-size: 11px;
-  color: var(--color-text-faint, var(--color-text-tertiary));
+  color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 .outline-question {
@@ -169,7 +163,7 @@ function outlineTitle(id: string): string {
   min-height: 36px;
   flex: none;
   border: none;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   font-size: 12.5px;
@@ -179,6 +173,15 @@ function outlineTitle(id: string): string {
 .outline-question:hover {
   background: var(--color-bg-soft);
   color: var(--color-text-primary);
+}
+.outline-question:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .outline-question {
+    min-height: var(--hit-min);
+  }
 }
 .outline-question--active {
   background: var(--color-brand-50);

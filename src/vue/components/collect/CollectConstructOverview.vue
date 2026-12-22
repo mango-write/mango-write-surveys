@@ -212,11 +212,21 @@ function openMenu(event: Event, item: ConstructScoreSummary) {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
 }
 .construct-analyze-btn:hover {
   background: var(--color-surface-muted);
   color: var(--color-text-primary);
+}
+.construct-analyze-btn:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+@media (pointer: coarse) {
+  .construct-analyze-btn {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+  }
 }
 .construct-analyze-btn.is-has-runs {
   padding: 0 6px;

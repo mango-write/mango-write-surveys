@@ -83,9 +83,6 @@ defineExpose({ locateVariable });
   gap: 20px;
   min-width: 0;
 }
-.variable-dictionary :deep(.mw-datatable__table-container) {
-  overflow-x: auto;
-}
 .var-id {
   color: var(--color-text-secondary);
   white-space: nowrap;

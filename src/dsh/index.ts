@@ -435,7 +435,7 @@ export const SURVEYS_DSH_MANIFEST: SurveysDshManifest = {
   description: "Research survey authoring, collection, and statistical analysis plugin",
   private: true,
   engines: {
-    dsh: ">=0.2.2-rc.4",
+    dsh: ">=0.3.0-rc.4",
     node: ">=24.0.0",
   },
   dsh: {
