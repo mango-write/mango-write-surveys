@@ -108,6 +108,7 @@ async function submit() {
         :label="t('surveys.createStart.altTemplate')"
         severity="secondary"
         variant="text"
+        size="sm"
         class="create-start-alt-link"
         @click="$emit('pickTemplate')"
       />
@@ -116,6 +117,7 @@ async function submit() {
         :label="t('surveys.createStart.altBlank')"
         severity="secondary"
         variant="text"
+        size="sm"
         class="create-start-alt-link"
         @click="$emit('createBlank')"
       />
@@ -135,8 +137,8 @@ async function submit() {
   flex-direction: column;
   gap: 0.75rem;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--layout-card-radius, 0.75rem);
-  background: var(--color-surface-raised, var(--color-surface-base));
+  border-radius: var(--radius-card);
+  background: var(--bg-raised);
   padding: 1rem 1.25rem;
 }
 .create-start.is-hero {
@@ -190,14 +192,11 @@ async function submit() {
 .is-hero .create-start-alt {
   justify-content: center;
 }
-.create-start-alt :deep(.mw-btn) {
-  font-size: 0.8rem;
-  font-weight: 400;
-  padding: 0.1rem 0.35rem;
-  min-height: 0;
-}
-.create-start-alt :deep(.mw-btn .mw-btn__label) {
-  color: var(--color-text-secondary);
+.create-start-alt .create-start-alt-link {
+  font-size: var(--type-caption-size);
+  font-weight: var(--weight-regular);
+  padding-inline: var(--space-1);
+  color: var(--text-secondary);
 }
 .create-start-note {
   margin: 0;

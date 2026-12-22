@@ -58,6 +58,20 @@ const excludeTargets = ref<SurveyDatasetRow[]>([]);
 const reason = ref("");
 const rowsPerPage = 20;
 const detailRow = ref<SurveyDatasetRow | null>(null);
+const dialogTriggerEl = ref<HTMLElement | null>(null);
+const detailActionRef = ref<HTMLElement | null>(null);
+
+const dialogVisible = computed(() => Boolean(detailRow.value) || excludeOpen.value);
+const isDetailExcludeStep = computed(() => Boolean(detailRow.value && excludeOpen.value));
+const dialogHeader = computed(() => {
+  if (excludeOpen.value) return t("surveys.excludeSamples");
+  if (detailRow.value) {
+    return t("surveys.quality.detailTitle", {
+      n: recordNumbers.value.get(detailRow.value.responseId) ?? "?",
+    });
+  }
+  return "";
+});
 
 const recordNumbers = computed(
   () => new Map(props.dataset.rows.map((row, index) => [row.responseId, index + 1])),
@@ -188,10 +202,65 @@ function shortHeader(label: string, index: number) {
 function exclusion(id: string) {
   return props.exclusions.find((item) => item.responseId === id);
 }
-function openExcludeDialog(targets: SurveyDatasetRow[]) {
+function openDetailDialog(row: SurveyDatasetRow, event?: Event) {
+  dialogTriggerEl.value =
+    (event?.currentTarget as HTMLElement | null) ??
+    (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+  detailRow.value = row;
+  excludeOpen.value = false;
+  excludeTargets.value = [];
+  reason.value = "";
+}
+function openExcludeDialog(targets: SurveyDatasetRow[], event?: Event) {
+  if (!detailRow.value) {
+    dialogTriggerEl.value =
+      (event?.currentTarget as HTMLElement | null) ??
+      (typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null);
+  }
   excludeTargets.value = targets;
   reason.value = "";
   excludeOpen.value = true;
+}
+function focusDetailAction() {
+  void nextTick(() => {
+    const btn = detailActionRef.value?.querySelector<HTMLElement>("button:not(:disabled)");
+    btn?.focus();
+  });
+}
+function backToDetail() {
+  excludeOpen.value = false;
+  excludeTargets.value = [];
+  reason.value = "";
+  focusDetailAction();
+}
+function closeDialog() {
+  excludeOpen.value = false;
+  excludeTargets.value = [];
+  reason.value = "";
+  detailRow.value = null;
+}
+function onDialogKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape" && isDetailExcludeStep.value) {
+    event.preventDefault();
+    event.stopPropagation();
+    backToDetail();
+  }
+}
+function onDialogHide() {
+  const trigger = dialogTriggerEl.value;
+  dialogTriggerEl.value = null;
+  if (trigger && trigger.isConnected) {
+    void nextTick(() => {
+      if (
+        trigger.isConnected &&
+        (document.activeElement === document.body ||
+          document.activeElement === null ||
+          document.activeElement === trigger)
+      ) {
+        trigger.focus();
+      }
+    });
+  }
 }
 function exclude() {
   const next = [...props.exclusions];
@@ -205,6 +274,7 @@ function exclude() {
   excludeTargets.value = [];
   reason.value = "";
   excludeOpen.value = false;
+  if (detailRow.value) focusDetailAction();
 }
 function restore(responseId: string) {
   emit(
@@ -230,14 +300,14 @@ function excludeFlaggedInstant(targets: SurveyDatasetRow[]) {
   }
   emit("update:exclusions", next);
 }
-function excludeSingleRow(row: SurveyDatasetRow) {
+function excludeSingleRow(row: SurveyDatasetRow, event?: Event) {
   if (!props.canWrite) return;
   const autoReason = autoFlagReason(row);
   if (autoReason) {
     excludeFlaggedInstant([row]);
     return;
   }
-  openExcludeDialog([row]);
+  openExcludeDialog([row], event);
 }
 function rowClass(row: SurveyDatasetRow) {
   return [
@@ -282,7 +352,7 @@ defineExpose({ locateResponse });
           :icon="FilterX"
           severity="secondary"
           :disabled="!canWrite"
-          @click="openExcludeDialog(selectedIncluded)"
+          @click="openExcludeDialog(selectedIncluded, $event)"
         />
         <Button
           v-if="selectedExcluded.length"
@@ -337,6 +407,7 @@ defineExpose({ locateResponse });
         <Search class="response-search__icon" :size="15" aria-hidden="true" />
         <InputText
           v-model="search"
+          class="response-search__input"
           :placeholder="t('surveys.searchData')"
           :aria-label="t('surveys.searchData')"
         />
@@ -407,7 +478,7 @@ defineExpose({ locateResponse });
           <button
             type="button"
             class="record-link"
-            @click="detailRow = data"
+            @click="openDetailDialog(data, $event)"
           >
             <Eye :size="13" aria-hidden="true" />
             <span>{{ t("surveys.responseRecord", { n: recordNumbers.get(data.responseId) }) }}</span>
@@ -443,7 +514,7 @@ defineExpose({ locateResponse });
                 type="button"
                 class="state-action"
                 :aria-label="t('surveys.quality.excludeThis')"
-                @click="excludeSingleRow(data)"
+                @click="excludeSingleRow(data, $event)"
               >
                 {{ t("surveys.quality.excludeAction") }}
               </button>
@@ -494,17 +565,38 @@ defineExpose({ locateResponse });
     </DataTable>
 
     <Dialog
-      :visible="!!detailRow"
+      :visible="dialogVisible"
       modal
-      :header="
-        detailRow
-          ? t('surveys.quality.detailTitle', { n: recordNumbers.get(detailRow.responseId) ?? '?' })
-          : ''
-      "
-      class="response-detail-dialog"
-      @update:visible="(val) => { if (!val) detailRow = null; }"
+      :header="dialogHeader"
+      :can-back="isDetailExcludeStep"
+      :back-label="t('surveys.quality.backToDetail')"
+      :close-on-escape="!isDetailExcludeStep"
+      :class="excludeOpen ? 'survey-dialog' : 'response-detail-dialog'"
+      @back="backToDetail"
+      @keydown="onDialogKeydown"
+      @hide="onDialogHide"
+      @update:visible="(val) => { if (!val) closeDialog(); }"
     >
-      <template v-if="detailRow">
+      <template v-if="excludeOpen">
+        <div class="reason-presets mw-size-sm">
+          <Button
+            v-for="preset in reasonPresets"
+            :key="preset"
+            :label="preset"
+            severity="secondary"
+            variant="outlined"
+            @click="reason = preset"
+          />
+        </div>
+        <label class="exclusion-field">
+          {{ t("surveys.exclusionReason") }}
+          <Textarea v-model="reason" fluid :maxlength="200" rows="3" />
+        </label>
+        <Message v-if="isSynthetic" severity="info" :closable="false" class="tw:mt-3">
+          {{ t("surveys.quality.syntheticExclusionVolatile") }}
+        </Message>
+      </template>
+      <template v-else-if="detailRow">
         <div class="detail-meta">
           <div>
             <span>{{ t("surveys.quality.submittedAt") }}</span>
@@ -544,50 +636,40 @@ defineExpose({ locateResponse });
         </dl>
       </template>
       <template #footer>
-        <Button
-          v-if="detailRow && canWrite && exclusion(detailRow.responseId)"
-          :label="t('surveys.quality.restoreThis')"
-          :icon="Undo2"
-          severity="secondary"
-          @click="restore(detailRow.responseId)"
-        />
-        <Button
-          v-else-if="detailRow && canWrite"
-          :label="t('surveys.quality.excludeThis')"
-          :icon="FilterX"
-          severity="secondary"
-          @click="openExcludeDialog([detailRow])"
-        />
-        <Button :label="t('surveys.done')" @click="detailRow = null" />
-      </template>
-    </Dialog>
-
-    <Dialog
-      v-model:visible="excludeOpen"
-      modal
-      :header="t('surveys.excludeSamples')"
-      class="survey-dialog"
-    >
-      <div class="reason-presets mw-size-sm">
-        <Button
-          v-for="preset in reasonPresets"
-          :key="preset"
-          :label="preset"
-          severity="secondary"
-          variant="outlined"
-          @click="reason = preset"
-        />
-      </div>
-      <label class="exclusion-field">
-        {{ t("surveys.exclusionReason") }}
-        <Textarea v-model="reason" fluid :maxlength="200" rows="3" />
-      </label>
-      <Message v-if="isSynthetic" severity="info" :closable="false" class="tw:mt-3">
-        {{ t("surveys.quality.syntheticExclusionVolatile") }}
-      </Message>
-      <template #footer>
-        <Button :label="t('surveys.cancel')" text severity="secondary" @click="excludeOpen = false" />
-        <Button :label="t('surveys.excludeSamples')" :disabled="!reason.trim()" @click="exclude" />
+        <template v-if="excludeOpen">
+          <Button
+            v-if="detailRow"
+            :label="t('surveys.quality.backToDetail')"
+            text
+            severity="secondary"
+            @click="backToDetail"
+          />
+          <Button
+            v-else
+            :label="t('surveys.cancel')"
+            text
+            severity="secondary"
+            @click="closeDialog"
+          />
+          <Button :label="t('surveys.excludeSamples')" :disabled="!reason.trim()" @click="exclude" />
+        </template>
+        <div v-else-if="detailRow" ref="detailActionRef" class="detail-footer-actions">
+          <Button
+            v-if="canWrite && exclusion(detailRow.responseId)"
+            :label="t('surveys.quality.restoreThis')"
+            :icon="Undo2"
+            severity="secondary"
+            @click="restore(detailRow.responseId)"
+          />
+          <Button
+            v-else-if="canWrite"
+            :label="t('surveys.quality.excludeThis')"
+            :icon="FilterX"
+            severity="secondary"
+            @click="openExcludeDialog([detailRow])"
+          />
+          <Button :label="t('surveys.done')" @click="closeDialog" />
+        </div>
       </template>
     </Dialog>
   </section>
@@ -642,8 +724,7 @@ defineExpose({ locateResponse });
 }
 .response-bar,
 .response-bar__left,
-.selection-bar__actions,
-.exclusion-row {
+.selection-bar__actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -661,23 +742,23 @@ defineExpose({ locateResponse });
 }
 .response-search {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   width: min(100%, 16rem);
 }
 .response-search__icon {
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-raised);
   left: 10px;
   pointer-events: none;
   color: var(--color-text-tertiary);
 }
-.response-search :deep(input) {
+.response-search .response-search__input {
   width: 100%;
   padding-left: 32px;
 }
-.response-bar__selected,
-.exclusion-row span {
+.response-bar__selected {
   color: var(--color-text-secondary);
   font-size: var(--font-size-body-sm);
   font-variant-numeric: tabular-nums;
@@ -722,7 +803,7 @@ defineExpose({ locateResponse });
   color: var(--color-success-600);
 }
 .state-badge--excluded {
-  color: var(--color-warning-700);
+  color: var(--warning-text);
 }
 .state-action {
   padding: 2px 6px;
@@ -733,6 +814,17 @@ defineExpose({ locateResponse });
   font-size: var(--font-size-caption);
   white-space: nowrap;
   cursor: pointer;
+}
+.record-link:focus-visible,
+.state-action:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+@media (pointer: coarse) {
+  .record-link,
+  .state-action {
+    min-height: var(--hit-min);
+  }
 }
 .state-action:hover {
   background: var(--color-bg-hover);
@@ -757,13 +849,19 @@ defineExpose({ locateResponse });
   display: grid;
   gap: 8px;
 }
+.detail-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .detail-meta {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   padding: 12px;
   border-radius: var(--radius-md);
-  background: var(--color-surface-muted);
+  background: var(--fill-subtle);
 }
 .detail-meta > div {
   display: grid;
@@ -805,17 +903,10 @@ defineExpose({ locateResponse });
   font-size: var(--font-size-body-sm);
   overflow-wrap: anywhere;
 }
-.response-table-view :deep(.mw-datatable__table-container) {
-  overflow-x: auto;
-}
 .response-table-view :deep(.is-excluded-row) {
   opacity: 0.6;
 }
 @media (max-width: 767.98px) {
-  .response-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
   .response-search {
     width: 100%;
   }

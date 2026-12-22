@@ -486,15 +486,6 @@ watch(slug, () => {
               autocomplete="off"
               name="website"
             />
-            <Message v-if="invalid" severity="warn" :closable="false">{{
-              invalidText || t("surveys.validationFailed")
-            }}</Message>
-            <Message
-              v-if="survey?.status === 'closed'"
-              severity="warn"
-              :closable="false"
-              >{{ t("surveys.collectionClosed") }}</Message
-            >
             <Message v-if="error" severity="error" :closable="false">{{
               t(
                 errorCode === "session_expired"
@@ -503,6 +494,15 @@ watch(slug, () => {
                     ? "surveys.quotaFull"
                     : "surveys.submitFailed",
               )
+            }}</Message>
+            <Message
+              v-else-if="survey?.status === 'closed'"
+              severity="warn"
+              :closable="false"
+              >{{ t("surveys.collectionClosed") }}</Message
+            >
+            <Message v-else-if="invalid" severity="warn" :closable="false">{{
+              invalidText || t("surveys.validationFailed")
             }}</Message>
             <Button
               v-if="errorCode === 'session_expired'"
@@ -560,6 +560,7 @@ watch(slug, () => {
     calc(var(--layout-card-padding-lg) + env(safe-area-inset-left));
 }
 .public-paper {
+  --control-h: var(--hit-min);
   width: 100%;
   max-width: 44rem;
   border-radius: var(--radius-lg);
@@ -573,8 +574,7 @@ watch(slug, () => {
 .public-paper :deep(.mx-cell),
 .public-paper :deep(.scale-choice),
 .public-paper :deep(.consent),
-.public-paper :deep(.nps-cell),
-.public-paper :deep(.mw-datepicker) {
+.public-paper :deep(.nps-cell) {
   min-height: 2.75rem;
   -webkit-tap-highlight-color: transparent;
 }
@@ -606,20 +606,6 @@ watch(slug, () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-/* 输入控件在作答面统一 44px 高（多行文本不设，保持 auto-resize）。 */
-.public-paper :deep(input.mw-input-text),
-.public-paper :deep(.mw-select) {
-  min-height: 2.75rem;
-}
-/* 主操作按钮：作答页提到 44px（Message 关闭钮不是 .mw-btn，不受影响）。 */
-.public-paper :deep(.mw-btn) {
-  min-height: 2.75rem;
-}
-/* 禁用主按钮明确置灰：主题的禁用态在部分主题色下看不出不可点（走查 P1-9）。 */
-.public-paper :deep(.mw-btn:disabled) {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 .public-body {
   display: grid;
@@ -678,7 +664,7 @@ h2 {
 }
 .slot-invalid-text {
   margin: 8px 0 0;
-  color: var(--color-danger-600, var(--color-text-secondary));
+  color: var(--danger-text);
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }

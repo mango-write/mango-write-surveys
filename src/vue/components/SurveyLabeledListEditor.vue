@@ -212,7 +212,7 @@ function inputRef(el: unknown, index: number) {
   min-width: 0;
 }
 .label-input.opt-input--default:not(:focus) {
-  color: var(--color-muted);
+  color: var(--text-secondary);
 }
 .label-footer {
   display: flex;

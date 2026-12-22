@@ -164,7 +164,13 @@ function onDocPointerDown(event: PointerEvent) {
   if (region && !region.contains(event.target as Node)) emit("close");
 }
 function onDocKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape") emit("close");
+  if (
+    event.key === "Escape" &&
+    !event.defaultPrevented &&
+    !(event.target instanceof Element && event.target.closest(".mw-confirm,.mw-dialog"))
+  ) {
+    emit("close");
+  }
 }
 // 捕获阶段收滚动：菜单定位不随滚动重算，滚走即关，不留悬空浮层。
 // 菜单自身内容超出 max-height 可滚（18 种题型一屏放不下）：滚动源在菜单内
@@ -200,7 +206,7 @@ onBeforeUnmount(() => listen(false));
     <div class="type-menu-scrim" aria-hidden="true" @click="emit('close')" />
     <div
       ref="rootRef"
-      class="survey-type-menu"
+      class="survey-type-menu mw-frost"
       :class="{ 'is-upward': openUpward }"
       :style="maxMenuHeight ? { maxHeight: `${maxMenuHeight}px` } : undefined"
       role="menu"
@@ -238,15 +244,12 @@ onBeforeUnmount(() => listen(false));
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 20;
+  z-index: var(--z-dropdown);
   display: flex;
   flex-direction: column;
   min-width: 250px;
   max-height: min(70vh, 560px);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md, 10px);
-  background: var(--color-surface-overlay, var(--color-surface-base));
-  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .survey-type-menu.is-upward {
@@ -287,7 +290,7 @@ onBeforeUnmount(() => listen(false));
   width: 100%;
   padding: 7px 9px;
   border: 0;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   text-align: start;
@@ -295,8 +298,18 @@ onBeforeUnmount(() => listen(false));
 }
 .type-item:hover,
 .type-item:focus-visible {
-  background: var(--color-bg-soft);
+  background: var(--fill-subtle);
   color: var(--color-text-primary);
+}
+.type-item:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .type-item {
+    min-height: var(--hit-min);
+    align-items: center;
+  }
 }
 .type-icon {
   flex: none;
@@ -324,8 +337,8 @@ onBeforeUnmount(() => listen(false));
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 19;
-    background: var(--material-mask);
+    z-index: var(--z-dropdown);
+    background: var(--scrim);
   }
   .survey-type-menu {
     top: auto;
@@ -333,10 +346,10 @@ onBeforeUnmount(() => listen(false));
     right: 0;
     bottom: 0;
     position: fixed;
-    z-index: 20;
+    z-index: var(--z-dropdown);
     min-width: 0;
     max-height: min(72vh, 620px);
-    border-radius: var(--radius-lg, 14px) var(--radius-lg, 14px) 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   }
   .survey-type-menu__scroll {
     padding-bottom: max(5px, env(safe-area-inset-bottom));

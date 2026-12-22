@@ -639,16 +639,16 @@ const statementHtml = computed(() =>
   position: relative;
   display: inline-flex;
   padding: 2px;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   color: var(--color-text-quaternary);
   cursor: pointer;
 }
 .rating-star--on {
-  color: var(--color-warning-500);
+  color: var(--warning-text);
 }
 .rating-star:focus-within {
-  outline: 2px solid var(--color-brand-400);
-  outline-offset: 1px;
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 .visually-hidden-radio {
   position: absolute;
@@ -672,25 +672,29 @@ const statementHtml = computed(() =>
   justify-content: center;
   min-height: 2.25rem;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 .nps-cell:hover {
-  border-color: var(--color-brand-400);
+  border-color: var(--accent-border);
 }
 .nps-cell--done {
-  background: var(--color-brand-50);
-  border-color: var(--color-brand-300);
+  background: var(--accent-subtle);
+  border-color: var(--accent-border);
 }
 .nps-cell--on {
-  background: var(--color-brand-500);
-  border-color: var(--color-brand-500);
-  color: var(--color-text-on-brand);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--text-on-accent);
+}
+.nps-cell--on:hover {
+  background: var(--accent-solid-hover);
+  border-color: var(--accent-solid-hover);
 }
 .nps-cell:focus-within {
-  outline: 2px solid var(--color-brand-400);
-  outline-offset: 1px;
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 
 /* 排序：交互后显名次号 + 上下移按钮；触屏按钮命中区放大。 */
@@ -708,10 +712,10 @@ const statementHtml = computed(() =>
   gap: 10px;
   padding: 6px 8px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
 }
 .ranking-item--active {
-  border-color: var(--color-brand-300);
+  border-color: var(--accent-border);
 }
 .ranking-rank {
   flex: none;
@@ -720,14 +724,14 @@ const statementHtml = computed(() =>
   justify-content: center;
   width: 1.5rem;
   height: 1.5rem;
-  border-radius: var(--radius-pill, 999px);
+  border-radius: var(--radius-full);
   background: var(--color-bg-soft);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .ranking-item--active .ranking-rank {
-  background: var(--color-brand-500);
-  color: var(--color-text-on-brand);
+  background: var(--accent-solid);
+  color: var(--text-on-accent);
 }
 .ranking-label {
   flex: 1;
@@ -740,20 +744,25 @@ const statementHtml = computed(() =>
   gap: 4px;
 }
 .ranking-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: var(--color-surface-base);
   color: var(--color-text-secondary);
   cursor: pointer;
 }
 .ranking-btn:hover:not(:disabled) {
-  border-color: var(--color-brand-400);
-  color: var(--color-brand-600);
+  border-color: var(--accent-border);
+  color: var(--text-accent);
+}
+.ranking-btn:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 .ranking-footer {
   display: flex;
@@ -794,7 +803,7 @@ const statementHtml = computed(() =>
   gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
 }
 .mx-row__title {
   font-weight: 500;
@@ -842,7 +851,7 @@ const statementHtml = computed(() =>
 .mx-row--invalid,
 .mt-item--invalid {
   box-shadow: 0 0 0 2px var(--color-danger-500);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
 }
 /* 图片选项：瓦片网格自适应（390 档自动收列数），选中描边与 NPS 同族。 */
 .image-options {
@@ -858,7 +867,7 @@ const statementHtml = computed(() =>
   gap: 6px;
   padding: 6px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   min-width: 0;
 }
@@ -866,19 +875,19 @@ const statementHtml = computed(() =>
   border-color: var(--color-brand-400);
 }
 .image-option--on {
-  border-color: var(--color-brand-500);
-  box-shadow: 0 0 0 1px var(--color-brand-500);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .image-option:focus-within {
-  outline: 2px solid var(--color-brand-400);
-  outline-offset: 1px;
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
 }
 .image-option__thumb {
   display: flex;
   align-items: center;
   justify-content: center;
   aspect-ratio: 4 / 3;
-  border-radius: calc(var(--radius-sm, 6px) - 2px);
+  border-radius: var(--radius-xs);
   background: var(--color-bg-soft);
   color: var(--color-text-quaternary);
   overflow: hidden;
@@ -892,6 +901,30 @@ const statementHtml = computed(() =>
   min-width: 0;
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .rating-star {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+    align-items: center;
+    justify-content: center;
+  }
+  .nps-cell {
+    min-height: var(--hit-min);
+  }
+  .ranking-actions {
+    gap: 8px;
+  }
+  .ranking-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .ranking-btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
 }
 
 @media (max-width: 480px) {

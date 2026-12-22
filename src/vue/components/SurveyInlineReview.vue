@@ -214,7 +214,7 @@ const heading = computed(() => {
   padding: 10px 14px;
   border: var(--border-width, 1px) solid var(--border-subtle, var(--color-border-subtle));
   background: var(--fill-subtle, var(--color-bg-soft));
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
 }
 .review-finding__evidence > span {
   display: inline-flex;
@@ -228,7 +228,7 @@ const heading = computed(() => {
   content: "";
   width: 6px;
   height: 6px;
-  border-radius: var(--radius-full, 999px);
+  border-radius: var(--radius-full);
   background: var(--warning, var(--color-warning-600));
   flex: none;
 }

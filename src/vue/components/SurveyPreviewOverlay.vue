@@ -303,8 +303,8 @@ function previous() {
 .preview-stage {
   display: flex;
   flex-direction: column;
-  background: var(--color-bg-soft);
-  border-radius: var(--radius-md, 10px);
+  background: var(--fill-subtle);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .preview-stage__scroll {
@@ -328,8 +328,8 @@ function previous() {
   flex-direction: column;
   padding: 6px 10px 10px;
   border: 1px solid var(--color-border-strong);
-  border-radius: calc(var(--radius-lg, 12px) + 10px);
-  background: var(--color-surface-muted);
+  border-radius: calc(var(--radius-lg) + 10px);
+  background: var(--fill-default);
   box-shadow: var(--shadow-md);
 }
 .preview-device__statusbar {
@@ -347,14 +347,14 @@ function previous() {
   width: 72px;
   height: 14px;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--color-surface-base);
+  border-radius: var(--radius-full);
+  background: var(--fill-strong);
 }
 .preview-device__battery {
   width: 20px;
   height: 10px;
   border: 1px solid var(--color-text-tertiary);
-  border-radius: var(--radius-xs, 4px);
+  border-radius: var(--radius-xs);
   background:
     linear-gradient(to right, var(--color-text-tertiary) 70%, transparent 70%);
 }
@@ -362,7 +362,7 @@ function previous() {
   width: 100%;
   max-width: 44rem;
   background: var(--color-surface-base);
-  border-radius: var(--radius-lg, 14px);
+  border-radius: var(--radius-lg);
   padding: 1.25rem;
   display: flex;
   flex-direction: column;

@@ -194,8 +194,8 @@ onBeforeUnmount(() => {
                 <Textarea v-model="notes[question.id]" :aria-label="t('surveys.pretestPublic.feedbackFor', { title: question.title })" :maxlength="1000" rows="2" fluid />
               </details>
             </div>
-            <Message v-if="invalidTitle" severity="warn" :closable="false">{{ t("surveys.pretestPublic.checkAnswer", { title: invalidTitle }) }}</Message>
             <Message v-if="error" severity="error" :closable="false">{{ t("surveys.submitFailed") }}</Message>
+            <Message v-else-if="invalidTitle" severity="warn" :closable="false">{{ t("surveys.pretestPublic.checkAnswer", { title: invalidTitle }) }}</Message>
             <div class="pretest-actions">
               <Button v-if="pageIndex > 0" :label="t('surveys.previous')" severity="secondary" :disabled="busy" @click="previous" />
               <Button v-if="pageIndex < pages.length - 1" :label="t('surveys.next')" :disabled="!imagesReady" @click="next" />
@@ -217,7 +217,7 @@ onBeforeUnmount(() => {
 .pretest-content h2 { font-size: var(--font-size-title-sm); font-weight: 600; }
 .pretest-consent { display: flex; gap: var(--space-2); align-items: center; }
 .pretest-question { display: grid; gap: var(--space-2); }
-.pretest-question details { color: var(--color-text-muted); }
+.pretest-question details { color: var(--text-secondary); }
 .pretest-question summary { cursor: pointer; padding-block: var(--space-2); }
 .pretest-actions { display: flex; justify-content: space-between; gap: var(--space-2); }
 </style>

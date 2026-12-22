@@ -219,8 +219,8 @@ function save() {
         <p class="pretest-hint">{{ t("surveys.pretestPanel.inviteHint") }}</p>
         <Button :label="t('surveys.pretestPanel.createInvitation')" severity="secondary" :disabled="busy" @click="emit('create-invitation')" />
         <div v-if="invitationUrl" class="pretest-link">
-          <InputText :model-value="invitationUrl" readonly :aria-label="t('surveys.pretestPanel.invitationLink')" fluid />
-          <Button :label="t('surveys.pretestPanel.copyInvitation')" severity="secondary" @click="copyInvitation" />
+          <InputText class="pretest-link__input" :model-value="invitationUrl" readonly :aria-label="t('surveys.pretestPanel.invitationLink')" fluid />
+          <Button class="pretest-link__btn" :label="t('surveys.pretestPanel.copyInvitation')" severity="secondary" @click="copyInvitation" />
         </div>
         <p v-if="invitationsLoading" class="pretest-hint">{{ t("surveys.pretestPanel.loadingInvitations") }}</p>
         <p v-else-if="invitationsError" class="pretest-hint">
@@ -336,8 +336,8 @@ function save() {
   gap: var(--layout-card-padding);
 }
 .pretest-link { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
-.pretest-link :deep(input) { min-width: 0; }
-.pretest-link :deep(button) { flex: none; white-space: nowrap; }
+.pretest-link__input { min-width: 0; }
+.pretest-link__btn { flex: none; white-space: nowrap; }
 .pretest-ai { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-3); }
 .manual-pretest { display: grid; gap: var(--layout-card-padding); }
 .manual-pretest > summary { cursor: pointer; padding-block: var(--space-2); }
@@ -385,7 +385,7 @@ label {
   gap: 0.5rem;
   padding: 0.5rem 0.7rem;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--layout-card-radius, 0.5rem);
+  border-radius: var(--radius-card);
 }
 .pretest-entry-main {
   display: grid;
@@ -435,7 +435,7 @@ label {
   justify-items: start;
   padding: 0.7rem 0.9rem;
   border: 1px solid var(--color-warning-600, var(--color-border-strong));
-  border-radius: var(--layout-card-radius, 0.5rem);
+  border-radius: var(--radius-card);
   background: var(--color-warning-surface, var(--color-bg-soft));
 }
 .discard-text {

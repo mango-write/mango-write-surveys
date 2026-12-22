@@ -11,7 +11,6 @@ import Button from "@mango-write/ui-vue/components/Button";
 import { vScrollFade } from "@mango-write/ui-vue/lib/scroll-fade";
 import InputNumber from "@mango-write/ui-vue/components/InputNumber";
 import Message from "@mango-write/ui-vue/components/Message";
-import MultiSelect from "@mango-write/ui-vue/components/MultiSelect";
 import Select from "@mango-write/ui-vue/components/Select";
 import Tag from "@mango-write/ui-vue/components/Tag";
 import type {
@@ -628,12 +627,13 @@ const activeDataset = computed(
                     /></label>
                     <label
                       >{{ t("surveys.research.roleCovariates")
-                      }}<MultiSelect
+                      }}<Select
                         v-model="roleCovariates"
                         :options="covariateOptions"
                         option-label="label"
                         option-value="value"
                         :placeholder="t('surveys.research.rolePick')"
+                        multiple
                         fluid
                         :aria-label="t('surveys.research.roleCovariates')"
                     /></label>
@@ -686,9 +686,9 @@ const activeDataset = computed(
             </div>
           </div>
         </details>
-        <Message v-if="!runs.length" severity="info" :closable="false">{{
+        <p v-if="!runs.length" class="tw:text-muted">{{
           t("surveys.research.noRunsHint")
-        }}</Message>
+        }}</p>
       </div>
     </AsyncSlot>
     <SurveyResearchImportDialog
@@ -730,9 +730,6 @@ const activeDataset = computed(
 }
 .block-head p {
   margin: 0.25rem 0 0;
-}
-.block-head .run-select {
-  max-width: 22rem;
 }
 .dataset-list,
 .dataset-empty,
@@ -878,7 +875,7 @@ const activeDataset = computed(
   padding: 9px 14px;
   border: 1px solid var(--border-subtle, var(--color-border-subtle));
   border-radius: var(--radius-lg);
-  background: var(--bg-raised, var(--color-bg-card, transparent));
+  background: var(--bg-raised);
   color: var(--text-primary);
   font: inherit;
   text-align: left;

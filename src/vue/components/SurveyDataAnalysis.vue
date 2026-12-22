@@ -1399,10 +1399,10 @@ watch(
   flex-wrap: wrap;
   min-height: 40px;
   padding: 6px 12px;
-  border: 1px solid var(--color-warning-500);
+  border: var(--border-width) solid var(--warning-border);
   border-radius: var(--radius-md);
-  background: var(--color-warning-surface);
-  color: var(--color-warning-700);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
   font-size: var(--font-size-body-sm);
 }
 .data-quality-strip.is-done {
@@ -1430,10 +1430,7 @@ watch(
   }
   .data-context__actions {
     flex: none;
-  }
-  .data-context__actions :deep(.mw-btn) {
-    padding-right: 8px;
-    padding-left: 8px;
+    --control-px: var(--space-2);
   }
 }
 </style>

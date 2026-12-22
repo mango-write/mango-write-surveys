@@ -460,6 +460,10 @@ onBeforeUnmount(() => {
         </Button>
       </div>
     </template>
+
+    <div v-if="$slots.trailing" class="propose-bar__trailing mw-size-sm">
+      <slot name="trailing" />
+    </div>
   </div>
 </template>
 
@@ -467,26 +471,16 @@ onBeforeUnmount(() => {
 .propose-bar {
   position: sticky;
   top: 0;
-  z-index: 6;
+  z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  width: 100%;
   max-width: 760px;
   margin: 0 auto 14px;
   padding: 8px 12px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  box-shadow: var(--elevation-1-shadow);
-}
-
-.propose-bar--review {
-  border-color: var(--color-warning-500);
-}
-
-.propose-bar--edit {
-  border-color: var(--color-brand-400);
 }
 
 .propose-bar__lead {
@@ -503,14 +497,14 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   width: 26px;
   height: 26px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--color-brand-surface, var(--color-bg-soft));
-  color: var(--color-brand-600);
+  border-radius: var(--radius-sm);
+  background: var(--accent-subtle);
+  color: var(--text-accent);
 }
 
 .propose-bar--review .propose-bar__icon {
-  background: var(--color-warning-surface);
-  color: var(--color-warning-600);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
 }
 
 .propose-bar__count {
@@ -528,18 +522,29 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 100%;
   padding: 3px 8px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--color-bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--fill-subtle);
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   cursor: pointer;
-  transition: border-color var(--motion-duration-fast) var(--motion-ease-standard);
+  transition: border-color var(--duration-fast) var(--ease-standard);
 }
 
 .propose-bar__target:hover {
-  border-color: var(--color-border-strong);
+  border-color: var(--border-strong);
   color: var(--color-text-primary);
+}
+
+.propose-bar__target:focus-visible {
+  outline: var(--focus-width) solid var(--focus-color);
+  outline-offset: var(--focus-offset);
+}
+
+@media (pointer: coarse) {
+  .propose-bar__target {
+    min-height: var(--hit-min);
+  }
 }
 
 .propose-bar__loc {
@@ -557,12 +562,17 @@ onBeforeUnmount(() => {
   color: var(--color-text-secondary);
 }
 
-.propose-bar__actions {
+.propose-bar__actions,
+.propose-bar__trailing {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
   flex-wrap: wrap;
+}
+.propose-bar__trailing {
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
 }
 
 .propose-bar__stepper {
