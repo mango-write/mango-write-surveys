@@ -458,4 +458,20 @@ describe("SurveyListPage AI 生成交付帧（issue #217）", () => {
     expect(wrapper.text()).toContain("AI 后台新建问卷");
     wrapper.unmount();
   });
+
+  it("宿主顶栏已呈现页面标题（hostOwnsPageTitle: true）时不渲染重复 PageHeader", async () => {
+    const { host } = makeHost();
+    host.hostOwnsPageTitle = true;
+    const wrapper = mountSurveysComponent(
+      SurveyListPage,
+      { global: { stubs: { Dialog: DialogStub } } },
+      host,
+    );
+    await flushPromises();
+
+    expect(wrapper.find(".mw-page-header").exists()).toBe(false);
+    expect(wrapper.find("h1.survey-sr-only").text()).toBe(t("surveys.heading"));
+    expect(wrapper.find(".create-start").exists()).toBe(true);
+    wrapper.unmount();
+  });
 });

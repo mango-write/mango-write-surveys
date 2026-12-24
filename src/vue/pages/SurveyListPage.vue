@@ -32,6 +32,7 @@ const { t } = useI18n();
 const host = useSurveysHost();
 const notify = useSurveysNotify();
 const surveysApi = useSurveysApi();
+const hostOwnsPageTitle = computed(() => Boolean(host.hostOwnsPageTitle));
 
 const items = ref<SurveySummary[]>([]);
 const loading = ref(true);
@@ -222,7 +223,8 @@ onMounted(load);
 </script>
 <template>
   <section class="tw:flex tw:h-full tw:min-h-0 tw:flex-col">
-    <SurveyPageHeader :title="t('surveys.heading')">
+    <h1 v-if="hostOwnsPageTitle" class="survey-sr-only">{{ t("surveys.heading") }}</h1>
+    <SurveyPageHeader v-else :title="t('surveys.heading')">
       <template #icon><ClipboardList :size="16" /></template>
     </SurveyPageHeader>
     <div class="tw:min-h-0 tw:flex-1 tw:overflow-y-auto">
@@ -372,6 +374,17 @@ onMounted(load);
   />
 </template>
 <style scoped>
+.survey-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .survey-row {
   display: flex;
   width: 100%;
