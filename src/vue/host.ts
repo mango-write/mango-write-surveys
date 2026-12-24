@@ -164,6 +164,8 @@ export type SurveysLayoutPrefsHost = (
 
 export interface SurveysWebHost {
   workbenchShell?: Component;
+  /** 宿主顶栏已呈现页面标题时置 true，列表首页不再渲染重复 PageHeader（独立站缺省保留）。 */
+  hostOwnsPageTitle?: boolean;
   transport: SurveysTransport;
   notify: SurveysNotify;
   navigate(to: SurveysRouteTarget): void;
